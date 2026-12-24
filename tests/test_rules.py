@@ -65,6 +65,21 @@ def test_a_file_that_is_not_a_rule_is_refused(tmp_path, text):
         load_rule(written(tmp_path, text))
 
 
+def test_an_empty_file_is_refused_as_what_it_is(tmp_path):
+    with pytest.raises(RuleLoadError, match="has no rules"):
+        load_rule(written(tmp_path, "# a remark, and nothing else\n"))
+
+
+def test_a_mistake_in_the_yaml_is_named_by_its_place(tmp_path):
+    with pytest.raises(RuleLoadError, match=r"line 3, column 12: .*mapping values are not allowed"):
+        load_rule(written(tmp_path, "title: T\nlogsource:\n    a: text: more\n"))
+
+
+def test_yaml_without_an_end_to_its_nesting_is_refused(tmp_path):
+    with pytest.raises(RuleLoadError, match="nested more than 50 levels deep"):
+        load_rule(written(tmp_path, "[" * 10_000))
+
+
 def test_a_correlation_rule_is_refused_by_name(tmp_path):
     with pytest.raises(RuleLoadError, match="holds a Sigma correlation"):
         load_rule(written(tmp_path, CORRELATION))
@@ -98,6 +113,10 @@ def test_a_rule_reaches_pysigma_as_data_and_never_as_text(tmp_path, monkeypatch)
 
     monkeypatch.setattr(SigmaCollection, "from_yaml", from_yaml)
     assert load_rule(written(tmp_path, RULE)).title == "Whoami Started"
+
+
+def test_a_control_character_is_found_wherever_it_stands():
+    assert [has_control(text) for text in ("a\tb", "\x1b[2K", "a\n", "a b", "")] == [True, True, True, False, False]
 
 
 @pytest.mark.parametrize(

@@ -50,3 +50,4 @@ jobs:
           git -C sigma fetch -q --depth 1 https://github.com/SigmaHQ/sigma 7e5653f48a85fd2e12f79f2ead7451776e49dce0
           git -C sigma checkout -q FETCH_HEAD
       - run: python tools/coverage.py sigma 94
+      - run: python tools/referee.py sigma

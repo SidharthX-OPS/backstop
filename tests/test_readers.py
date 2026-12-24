@@ -79,6 +79,24 @@ def test_a_line_in_another_nesting_is_refused_and_not_passed_over_in_silence(tmp
         list(read_events(written(tmp_path, '{"Image": "a.exe"}\n' + WINLOGBEAT + "\n")))
 
 
+def test_a_line_that_is_nested_like_a_windows_event_becomes_flat(tmp_path):
+    line = '{"Event": {"System": {"EventID": 1, "Channel": "c"}, "EventData": {"Image": "a.exe"}}}\n'
+    wanted = {"EventID": 1, "Channel": "c", "Provider_Name": None, "Image": "a.exe"}
+    assert list(read_events(written(tmp_path, line))) == [wanted]
+
+
+def test_a_process_start_of_the_security_log_gets_the_names_of_sysmon_whoever_made_it_flat(tmp_path):
+    line = '{"EventID": 4688, "Channel": "security", "NewProcessName": "a.exe", "ParentProcessName": "b.exe"}\n'
+    [event] = read_events(written(tmp_path, line))
+    assert (event["Image"], event["ParentImage"]) == ("a.exe", "b.exe")
+
+
+@pytest.mark.parametrize("line", ['{"Event": {"Image": "a.exe"}}', '{"Event": {"System": {}, "EventData": {"a": {}}}}'])
+def test_a_line_that_only_looks_like_a_windows_event_is_refused(tmp_path, line):
+    with pytest.raises(DataLoadError, match=":1 is not a flat event"):
+        list(read_events(written(tmp_path, line + "\n")))
+
+
 def test_a_flat_event_may_hold_a_list(tmp_path):
     assert list(read_events(written(tmp_path, '{"Hashes": ["SHA1=C2", "MD5=77"]}\n'))) == [
         {"Hashes": ["SHA1=C2", "MD5=77"]}

@@ -76,6 +76,13 @@ def test_a_log_with_more_events_than_the_limit_is_refused(tmp_path):
         next(events)
 
 
+def test_a_rule_file_as_large_as_the_limit_is_read(rule_file):
+    size = len(rule_file.read_bytes())
+    assert load_rule(rule_file, Limits(max_file_bytes=size)).title == "Whoami Execution"
+    with pytest.raises(DataLoadError, match=f"is larger than {size - 1} bytes"):
+        load_rule(rule_file, Limits(max_file_bytes=size - 1))
+
+
 def test_a_rule_file_over_the_limit_is_refused_without_being_read(tmp_path):
     rule = tmp_path / "rule.yml"
     rule.write_bytes(b"title: T\n" + b"# a remark\n" * 300_000)
