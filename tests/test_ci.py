@@ -20,16 +20,32 @@ def steps(name):
     return [step for job in ORDERS[name]["jobs"].values() for step in job["steps"]]
 
 
-@pytest.mark.parametrize("name", ORDERS)
-def test_a_job_starts_on_a_push_or_a_pull_request_and_on_nothing_else(name):
-    assert set(ORDERS[name][True]) <= {"push", "pull_request"}  # YAML reads the key `on` as the value true
+def test_pull_requests_and_the_main_branch_are_tested_and_only_a_tag_starts_a_release():
+    started = {name: orders[True] for name, orders in ORDERS.items()}  # YAML reads the key `on` as the value true
+    assert started == {
+        "ci.yml": {"pull_request": None, "push": {"branches": ["main"]}},
+        "release.yml": {"push": {"tags": ["v[0-9]*"]}},
+    }
 
 
 @pytest.mark.parametrize("name", ORDERS)
 def test_the_token_of_a_job_can_only_read_and_no_job_asks_for_a_secret(name):
     assert ORDERS[name]["permissions"] == {"contents": "read"}
-    assert [job for job, orders in ORDERS[name]["jobs"].items() if "permissions" in orders] == []
+    more = {job: orders["permissions"] for job, orders in ORDERS[name]["jobs"].items() if "permissions" in orders}
+    assert more == ({"publish": {"id-token": "write"}} if name == "release.yml" else {})
     assert "secrets" not in TEXT[name]
+
+
+def test_the_job_that_can_publish_runs_no_code_of_ours_and_only_after_everything_else():
+    build, publish = (ORDERS["release.yml"]["jobs"][name] for name in ("build", "publish"))
+    assert publish["needs"] == "build" and publish["environment"]["name"] == "pypi"
+    assert [step["uses"].split("@")[0] for step in publish["steps"]] == [
+        "actions/download-artifact",
+        "pypa/gh-action-pypi-publish",
+    ]
+    runs = [step["run"].removeprefix("python ") for step in build["steps"] if "run" in step][2:]
+    tried = ["tools/package.py build dist", "tools/package.py try dist"]
+    assert runs == ['tools/package.py check "$GITHUB_REF_NAME"', "-m pytest -q", *tried]
 
 
 @pytest.mark.parametrize("name", ORDERS)
