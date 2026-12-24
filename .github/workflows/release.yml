@@ -9,6 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  # GitHub makes a missing environment by itself, and then nobody is asked. So this looks whether somebody is.
+  approval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/pypi" --jq '.protection_rules[].type' | grep -x required_reviewers ||
+          { echo "::error::Nobody has to approve this release. docs/RELEASE.md says how to set up the environment pypi."; exit 1; }
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -34,7 +47,7 @@ jobs:
   # The only job that can speak to PyPI for this repository. PyPI knows it by its repository, its file and its
   # environment, so there is no password and no key. It runs none of our code, and waits until a person approves it.
   publish:
-    needs: build
+    needs: [approval, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

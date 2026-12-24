@@ -98,7 +98,7 @@ The GitHub Action runs `tools/gate.py`. The one who opens the pull request may b
 | a library starts to talk to the web | `tests/test_offline.py` runs the whole corpus while every connection fails, and names the libraries that a run may load |
 | a step of the build is replaced | every action is named by the fingerprint of a commit |
 | a pull request runs on the build server | the job can only read, gets no secret, and ends after ten minutes. `tests/test_ci.py` holds that |
-| somebody publishes a false release | PyPI takes the package from the workflow `release` of this repository only, and a person has to approve it. There is no password that could be stolen. The job that publishes runs none of our code |
+| somebody publishes a false release | PyPI takes the package from the workflow `release` of this repository only, and a person has to approve it. The workflow checks that somebody has to, and publishes nothing otherwise. There is no password that could be stolen. The job that publishes runs none of our code |
 
 ### What leaves this PC
 
