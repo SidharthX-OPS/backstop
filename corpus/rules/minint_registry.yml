@@ -1,0 +1,25 @@
+title: Event Log Switched Off Through the MiniNt Key (Registry)
+id: b95e3d4c-122e-4dd7-b197-306de7551169
+status: experimental
+description: |
+    The registry key Control\MiniNt was created. After a restart, Windows takes itself for a setup system, and the event
+    log stops working. This rule asks about the key itself, so it doesn't matter which program created it. It needs a
+    log of registry events, such as Sysmon's.
+references:
+    - https://attack.mitre.org/techniques/T1685/001/
+    - https://github.com/OTRF/Security-Datasets/blob/master/datasets/atomic/_metadata/SDWIN-220803205800.yaml
+author: Backstop
+date: 2026-12-24
+tags:
+    - attack.defense-impairment
+    - attack.t1685.001
+logsource:
+    category: registry_add
+    product: windows
+detection:
+    selection:
+        TargetObject|endswith: '\Control\MiniNt'
+    condition: selection
+falsepositives:
+    - Unlikely. Only a Windows that starts from installation media has this key
+level: high

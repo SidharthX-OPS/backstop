@@ -1,0 +1,31 @@
+title: Registry Hive With Credentials Saved to a File
+id: 235051bf-ba05-4f45-85e1-c045e7c48662
+status: experimental
+description: |
+    reg.exe saves SAM, SECURITY or SYSTEM to a file that can be read on another machine. SAM holds the password hashes
+    of the local accounts, SECURITY holds stored passwords of services, and SYSTEM holds the key that opens both.
+    The files can also be copied without reg.exe, from a shadow copy of the disk. This rule doesn't see that.
+references:
+    - https://attack.mitre.org/techniques/T1003/002/
+    - https://attack.mitre.org/techniques/T1003/004/
+author: Backstop
+date: 2026-12-24
+tags:
+    - attack.credential-access
+    - attack.t1003.002
+    - attack.t1003.004
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    program:
+        - Image|endswith: '\reg.exe'
+        - OriginalFileName: 'reg.exe'
+    verb:
+        CommandLine|contains: ' save '
+    hive:
+        CommandLine|re|i: '\b(hklm|hkey_local_machine)\\(sam|security|system)\b'
+    condition: program and verb and hive
+falsepositives:
+    - Backup software and administrators who save a hive on purpose
+level: high

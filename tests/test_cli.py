@@ -2,6 +2,9 @@
 
 import json
 import logging
+import os
+import subprocess
+import sys
 
 import pytest
 from conftest import WHOAMI_RULE
@@ -110,6 +113,14 @@ def test_say_prints_one_line_whatever_the_text_holds(capsys):
 def test_a_refusal_is_one_line_whatever_the_text_holds(ask, capsys):
     ask(lambda: refuse(DataLoadError("log not found: x\nFIRED: rule 'y'")))
     assert capsys.readouterr().err == "error: log not found: x\\nFIRED: rule 'y'\n"
+
+
+def test_a_letter_that_the_output_does_not_take_is_written_out_and_is_no_crash(rule_file, log_of):
+    rule_file.write_text(WHOAMI_RULE.replace("Whoami Execution", "\u0936 caf\u00e9"), encoding="utf-8")
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}  # what Windows uses for a file, a pipe and a build log
+    command = [sys.executable, "-m", "backstop.cli", "test", str(rule_file), str(log_of("whoami"))]
+    done = subprocess.run(command, env=env, capture_output=True)
+    assert done.returncode == 0 and done.stdout.startswith(b"FIRED: rule '\\u0936 caf\xe9' fired on ")
 
 
 # ---- backstop test and backstop count ------------------------------------------------------------------------------

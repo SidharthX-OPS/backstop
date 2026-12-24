@@ -11,30 +11,61 @@ Tests for [Sigma](https://sigmahq.io) detection rules.
 | 1 | Loading rules and logs safely, exit codes, a build server for Linux and Windows | built |
 | 2 | The matcher, `backstop test` and `backstop count` | built |
 | 3 | Windows `.evtx` logs | built |
-| 4 | The corpus: labelled cases from public recordings | next |
-| 5 | The threat model | |
+| 4 | The corpus: labelled cases from public recordings | built |
+| 5 | The threat model | next |
 | 6 | Pull requests that turn red when a rule gets worse | |
 | 7 | The first release | |
 
 ## What works today
 
 ```
+backstop corpus corpus/manifest.yml                # does every rule do what its labels say?
 backstop test rule.yml log.evtx                    # does the rule fire on this log?
 backstop count rule.yml log.evtx --max-alerts 5    # how many events match, and is that within a budget?
+backstop count rule.yml log.evtx --show            # which events are they, and what did the rule see?
+backstop seed recording.evtx 17 18 case.jsonl      # cut two events out for a new case, without private names
 ```
+
+## What a corpus tells you
+
+This repository has one: 28 cases for four rules, cut from public recordings. Researchers ran the attacks in a lab and recorded them, and somebody recorded normal work on a clean Windows.
+
+```
+$ backstop corpus corpus/manifest.yml
+rules/account_created.yml: 5 cases, TP 2, FN 0, FP 0, TN 3, precision 1.00, recall 1.00
+rules/minint_command_line.yml: 8 cases, TP 2, FN 4, FP 0, TN 2, precision 1.00, recall 0.33
+rules/minint_registry.yml: 7 cases, TP 6, FN 0, FP 0, TN 1, precision 1.00, recall 1.00
+rules/registry_hive_saved.yml: 8 cases, TP 4, FN 1, FP 0, TN 3, precision 1.00, recall 0.80
+AS LABELLED: 28 of 28 cases did what their labels say
+```
+
+The two `minint` rules look for the same attack: a registry key that switches the Windows event log off. It was recorded six ways. The rule that reads command lines catches two of them, because in the other four no `reg.exe` ever starts. The rule that reads registry events catches all six. The four misses are labelled `missed`, so they stay in the numbers instead of being forgotten.
+
+Now somebody changes `' add '` in the first rule to `'reg add'`, because it reads better:
+
+```
+$ backstop corpus corpus/manifest.yml --against corpus/outcomes.json
+worse: minint_command_line/cmd was TP, and is FN
+worse: minint_command_line/cmd-controlset001 was TP, and is FN
+WORSE THAN SAVED: 2 worse, 0 relabelled, 0 gone, 0 better, 0 new, compared with corpus/outcomes.json
+```
+
+The command prompt had written two blanks: `REG  ADD HKEY_LOCAL_MACHINE\SYSTEM\...`. The rule still looks right, and it catches nothing. That is what Backstop is for. (Only the lines about the change are shown.)
+
+[corpus/README.md](corpus/README.md) explains the labels, and how to add a case.
 
 ## Two promises
 
 **Every answer is an exit code.** 0 is yes, 1 is no, and 2 is "no answer". A log that cannot be read in full is a 2 with a reason, never a quiet 1.
 
-**It only reads files.** Backstop replays logs that were recorded earlier. It runs no attack and opens no network connection.
+**It only works on files.** Backstop replays logs that were recorded earlier. It runs no attack and opens no network connection. It writes one file, and only when you ask for it: the outcomes of a run (`--save`) or a new case (`seed`).
 
 ## Which logs it takes
 
 - `.evtx`, as Windows saves it.
 - `.jsonl`, one JSON object per line. The keys are the field names that Sigma uses (`Image`, `CommandLine`), or the line is a whole Windows event (`{"Event": {"System": …, "EventData": …}}`).
 
-An `.evtx` file has to be whole. Backstop compares every checksum in it and follows the numbers of the events, so a file that was cut off, changed, or lost some events is refused. A log that was copied while Windows was writing to it can be refused as well. `wevtutil epl` exports one that is whole.
+An `.evtx` file has to be whole. Backstop compares every checksum in it and follows the numbers of the events, so a file that was cut off or changed, or that lost events in the middle, is refused. One loss can't be noticed: events missing at the very end of a log that Windows still had open when it was copied. Nothing in such a file says that they existed. `wevtutil epl` exports a log that is whole.
 
 A rule is only asked about events of its own log source: a rule for `process_creation` never sees the end of a process. The lists cover 33 categories and 42 services of Windows, and the build compares them with SigmaHQ's. A rule for any other log source is asked about every event in the log.
 
@@ -50,7 +81,7 @@ The engine accepts 3,579 of the 3,807 rules in the [SigmaHQ repository](https://
 | `\|fieldref` | 6 |
 | True and false as values | 4 |
 
-SigmaHQ keeps 474 recorded Windows logs next to its rules, each with the number of events that the rule must match. The build runs all of them: 463 give that number, and 11 belong to rules that are refused. A single wrong number fails the build.
+SigmaHQ keeps 474 recorded Windows logs next to its rules. For 444 of them it says how many events the rule must match, and for the other 30 that it must match at least one. The build runs all of them: 463 come out right, and 11 belong to rules that are refused. A single wrong result fails the build.
 
 Every change is also checked against the matcher that pySigma brings, on thousands of random rules and events. Regular expressions run on [RE2](https://github.com/google/re2), so no pattern can keep the tool busy forever.
 

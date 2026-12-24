@@ -1,9 +1,9 @@
 # Backstop build log
 
-**Next step:** review the pull requests of stages 1 to 3, in that order. Then stage 4.
+**Next step:** review the pull requests of stages 1 to 4, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. Then stage 5.
 
 ## Now
-Stages 1 to 3 of 7 are built and wait for review.
+Stages 1 to 4 of 7 are built and wait for review. The 28 labels of the corpus are proposals until Sidharth has confirmed them.
 
 ## Log
 2026-10-11  Phase 1 done. Machine ready, self-check passed.
@@ -26,3 +26,13 @@ Stages 1 to 3 of 7 are built and wait for review.
 2026-12-24  How reading was checked: 881 public logs (129 from a clean Windows 7, 474 from SigmaHQ, 278 recorded attacks) are read to the end, 167,902 events. Then 1,440 copies of four of them were damaged in nine ways, such as one bit turned over or one chunk taken out. Not one copy gave a wrong answer: 1,343 were refused, and in 97 the damage was in a part that holds no events.
 2026-12-24  How the answers were checked: SigmaHQ's 474 logs with the number of matches that each rule must have. 463 right, 0 wrong, 11 refused. And 870,321 pairs of a public rule and a recorded event, where Backstop and pySigma's own matcher never differ. The build runs both.
 2026-12-24  Two silent misses, found with 116 public attack recordings (OTRF Security-Datasets, 788,551 events). First: programs that collect logs write a process start of the Security log (event 4688) with Windows' own names, so it had a NewProcessName and no Image, and a rule about Image passed over it. That was true for all 1,935 of them. They get both names now, whoever wrote the file. Second: one collector writes INFO into the field that tells a new registry key from a deleted one (604 events). An unknown value there no longer keeps a rule from being asked.
+2026-12-24  How much the first of the two had hidden: on 1,835 process starts of the Security log in those recordings, the public rules find 346 matches now. Before, they found 74.
+2026-12-24  Stage 4, the corpus. A case is a rule, a log and a label: `fire`, `silent` or `missed`. `backstop corpus` runs every case and compares it with its label and with the saved outcomes of the last run. A label that is changed to fit a broken rule is still noticed, because the saved outcome says what the rule did before.
+2026-12-24  Decision: the logs come from public recordings, and none is invented. The attacks are from OTRF Security-Datasets (MIT licence), normal work is from Nextron's evtx-baseline (Apache 2.0). `corpus/sources.yml` names the recording, its fingerprint and the events for every log, and `tools/recut.py` cuts them all again and compares the bytes.
+2026-12-24  What the corpus found on its first day: the event log can be switched off with one registry key, and that attack is recorded six ways. A rule on the command line of reg.exe sees two of them. A rule on the registry event sees all six. The four misses stay in the corpus with the label `missed`.
+2026-12-24  `backstop count --show` is new against the plan. It prints which events match and what the rule saw in them. Without it, nobody could find the numbers that `backstop seed` asks for.
+2026-12-24  `backstop seed` cuts events out of a recording of your own. It keeps only fields on a list, and replaces the names of the PC, the user and the domain. New against the guide: `--also` keeps a field that is not on the list, and the number that identifies a PC in every account (S-1-5-21-...) is removed.
+2026-12-24  The examples in the README are run by a test, so they cannot say anything else than the tool.
+2026-12-24  How it was checked: 143 deliberate small breaks of the five files. The tests noticed 137 at first. With sharper tests one is left, and it changes nothing that can be observed.
+2026-12-24  Found while reading the code again: `--against ""`, which a script produces when its variable is empty, skipped the comparison and said that all is well. It is an error now.
+2026-12-24  Found while imitating Windows: its files and build logs do not take every letter, and a rule with a Hindi title crashed Backstop there. Such a letter is written out now.
