@@ -8,8 +8,9 @@ from collections.abc import Callable
 from typing import Any
 
 from backstop import __version__
-from backstop.errors import BackstopError
-from backstop.readers import has_control
+from backstop.engine import count_matches, rule_fires
+from backstop.errors import BackstopError, DataLoadError
+from backstop.readers import has_control, load_rule, read_events
 
 log = logging.getLogger(__name__)  # its name is "backstop.cli"
 
@@ -58,6 +59,50 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# ---- the commands --------------------------------------------------------------------------------------------------
+@register_subcommand
+def _add_test(sub: Any) -> None:
+    p_test = sub.add_parser("test", help="does a rule fire on a log?")
+    p_test.add_argument("rule", help="path to a Sigma rule")
+    p_test.add_argument("log", help="path to a log")
+    p_test.set_defaults(func=cmd_test)
+
+
+def cmd_test(args: argparse.Namespace) -> int:
+    rule = load_rule(args.rule)
+    if rule_fires(rule, read_events(args.log)):
+        say(f"FIRED: rule '{rule.title}' fired on {args.log}")
+        return 0
+    say(f"NO FIRE: rule '{rule.title}' did not fire on {args.log}")
+    return 1
+
+
+@register_subcommand
+def _add_count(sub: Any) -> None:
+    p_count = sub.add_parser("count", help="how many events of a log satisfy a rule?")
+    p_count.add_argument("rule", help="path to a Sigma rule")
+    p_count.add_argument("log", help="path to a log")
+    p_count.add_argument("--max-alerts", type=int, metavar="N", help="the budget: exit code 1 if more than N events do")
+    p_count.set_defaults(func=cmd_count)
+
+
+def cmd_count(args: argparse.Namespace) -> int:
+    rule = load_rule(args.rule)
+    matched, total = count_matches(rule, read_events(args.log))
+    counted = f"rule '{rule.title}' matched {matched} of {total} events in {args.log}"
+    if args.max_alerts is None:  # no budget was given: this is a report, and not a check
+        say(f"COUNT: {counted}")
+        return 0
+    if total == 0:
+        raise DataLoadError(f"{args.log} holds no event that the rule asks about: a budget needs something to check")
+    if matched <= args.max_alerts:
+        say(f"WITHIN BUDGET: {counted} (budget {args.max_alerts})")
+        return 0
+    say(f"OVER BUDGET: {counted} (budget {args.max_alerts})")
+    return 1
+
+
+# ---- the start -----------------------------------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     configure_logging(args.verbose)

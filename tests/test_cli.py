@@ -1,8 +1,10 @@
 """The command line: exit codes, what goes to which stream, and what a hostile text can do to the output."""
 
+import json
 import logging
 
 import pytest
+from conftest import WHOAMI_RULE
 
 from backstop import __version__, cli
 from backstop.cli import main, say, shown
@@ -108,3 +110,71 @@ def test_say_prints_one_line_whatever_the_text_holds(capsys):
 def test_a_refusal_is_one_line_whatever_the_text_holds(ask, capsys):
     ask(lambda: refuse(DataLoadError("log not found: x\nFIRED: rule 'y'")))
     assert capsys.readouterr().err == "error: log not found: x\\nFIRED: rule 'y'\n"
+
+
+# ---- backstop test and backstop count ------------------------------------------------------------------------------
+@pytest.fixture
+def log_of(tmp_path):
+    """Hand a test a function that writes a log with one event for each command line."""
+
+    def write(*command_lines):
+        p = tmp_path / "e.jsonl"
+        p.write_text("".join(json.dumps({"CommandLine": line}) + "\n" for line in command_lines), encoding="utf-8")
+        return p
+
+    return write
+
+
+def test_a_rule_that_fires_is_0(rule_file, log_of, capsys):
+    log = log_of("explorer.exe", "whoami /all")
+    assert main(["test", str(rule_file), str(log)]) == 0
+    assert capsys.readouterr().out == f"FIRED: rule 'Whoami Execution' fired on {log}\n"
+
+
+def test_a_rule_that_does_not_fire_is_1(rule_file, log_of, capsys):
+    log = log_of("explorer.exe")
+    assert main(["test", str(rule_file), str(log)]) == 1
+    assert capsys.readouterr().out == f"NO FIRE: rule 'Whoami Execution' did not fire on {log}\n"
+
+
+@pytest.mark.parametrize("command", ["test", "count"])
+@pytest.mark.parametrize(("rule", "log"), [("nope.yml", "e.jsonl"), ("whoami.yml", "nope.jsonl"), (".", "e.jsonl")])
+def test_a_file_that_cannot_be_read_is_2(rule_file, log_of, tmp_path, command, rule, log, capsys):
+    log_of("whoami")
+    assert main([command, str(tmp_path / rule), str(tmp_path / log)]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err.startswith("error: ") and captured.err.count("\n") == 1
+
+
+def test_a_rule_cannot_be_tested_on_an_empty_log(rule_file, log_of, capsys):
+    assert main(["test", str(rule_file), str(log_of())]) == 2  # not 1: silence about nothing is not an answer
+    assert "no event that the rule asks about" in capsys.readouterr().err
+
+
+def test_a_refused_rule_never_opens_the_log(tmp_path, log_of, capsys):
+    rule = tmp_path / "broken.yml"
+    rule.write_text(WHOAMI_RULE.replace("condition: selection", "condition: 1 of typo"), encoding="utf-8")
+    assert main(["-v", "test", str(rule), str(log_of("whoami"))]) == 2
+    err = capsys.readouterr().err
+    assert "rule loaded: " in err and "reading events" not in err
+
+
+def test_count_says_how_many_events_satisfy_the_rule(rule_file, log_of, capsys):
+    log = log_of("whoami", "explorer.exe", "whoami /all")
+    assert main(["count", str(rule_file), str(log)]) == 0
+    assert capsys.readouterr().out == f"COUNT: rule 'Whoami Execution' matched 2 of 3 events in {log}\n"
+
+
+@pytest.mark.parametrize(("budget", "code", "word"), [("2", 0, "WITHIN BUDGET"), ("1", 1, "OVER BUDGET")])
+def test_count_with_a_budget_is_a_check(rule_file, log_of, capsys, budget, code, word):
+    log = log_of("whoami", "explorer.exe", "whoami /all")
+    assert main(["count", str(rule_file), str(log), "--max-alerts", budget]) == code
+    out = capsys.readouterr().out
+    assert out == f"{word}: rule 'Whoami Execution' matched 2 of 3 events in {log} (budget {budget})\n"
+
+
+def test_a_budget_needs_something_to_check(rule_file, log_of, capsys):
+    empty = log_of()
+    assert main(["count", str(rule_file), str(empty)]) == 0  # a count of nothing is still a fact
+    assert main(["count", str(rule_file), str(empty), "--max-alerts", "0"]) == 2
+    assert "a budget needs something to check" in capsys.readouterr().err

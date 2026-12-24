@@ -9,5 +9,9 @@ class RuleLoadError(BackstopError):
     """A rule file could not be loaded."""
 
 
+class UnsupportedRuleError(BackstopError):
+    """The rule is valid Sigma, and uses something that this engine does not support."""
+
+
 class DataLoadError(BackstopError):
     """A log, or another data file, could not be loaded."""
