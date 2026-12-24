@@ -1,6 +1,7 @@
 """The command line. Every command ends with one of three exit codes: 0 is yes, 1 is no, 2 is "no answer"."""
 
 import argparse
+import io
 import json
 import logging
 import sys
@@ -236,6 +237,8 @@ def cmd_seed(args: argparse.Namespace) -> int:
 
 # ---- the start -----------------------------------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
+    if isinstance(sys.stdout, io.TextIOWrapper):  # on Windows, a file or a pipe does not take every letter
+        sys.stdout.reconfigure(errors="backslashreplace")  # such a letter is written out, as \u0936, and is no crash
     args = build_parser().parse_args(argv)
     configure_logging(args.verbose)
     log.debug("backstop %s, command: %s", __version__, args.command)

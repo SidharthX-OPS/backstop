@@ -35,3 +35,4 @@ Stages 1 to 4 of 7 are built and wait for review. The 28 labels of the corpus ar
 2026-12-24  The examples in the README are run by a test, so they cannot say anything else than the tool.
 2026-12-24  How it was checked: 143 deliberate small breaks of the five files. The tests noticed 137 at first. With sharper tests one is left, and it changes nothing that can be observed.
 2026-12-24  Found while reading the code again: `--against ""`, which a script produces when its variable is empty, skipped the comparison and said that all is well. It is an error now.
+2026-12-24  Found while imitating Windows: its files and build logs do not take every letter, and a rule with a Hindi title crashed Backstop there. Such a letter is written out now.
