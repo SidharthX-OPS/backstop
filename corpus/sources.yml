@@ -1,0 +1,127 @@
+# Where the logs of this corpus come from.
+#
+# Every log is a number of events, cut out of a public recording and written as lines of JSON. Nothing else was changed.
+# `python tools/recut.py DOWNLOADS` fetches the recordings, checks their fingerprints, cuts the logs again, and compares
+# them with the files in logs/, byte for byte. The first event of a recording is number 1.
+#
+# OTRF Security-Datasets: MIT licence, Copyright (c) 2021 Open Threat Research Forge. See licences/Security-Datasets.txt
+# Nextron evtx-baseline: Apache License 2.0. See licences/evtx-baseline.txt
+version: 1
+logs:
+  - log: logs/minint-cmd.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/cmd_stop_event_logging_controlset_minint_key.zip
+    sha256: 564715635a46a0eae5985e770e1ef01cf33aac170652aca3b8a388ea9eb27c23
+    file: cmd_stop_event_logging_controlset_minint_key.json
+    events: [2631, 4527, 4540, 4541]  # payload.exe and reg.exe start, and the key appears
+
+  - log: logs/minint-cmd-controlset001.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/cmd_stop_event_logging_controlset001_minint_key.zip
+    sha256: f88a69b334b026412cec371f6b49c35f4a58bb763fd33b9b843507a043e21573
+    file: cmd_stop_event_logging_controlset001_minint_key.json
+    events: [5826, 15167, 15181, 15182]  # the same, with the key written as ControlSet001
+
+  - log: logs/minint-powershell.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/psh_stop_event_logging_controlset_minint_key.zip
+    sha256: 88e1a3618f286d3ee41682dafaea28bd8932d8e053e648db0e016deef7457082
+    file: psh_stop_event_logging_controlset_minint_key.json
+    events: [745, 1220, 1574, 2408, 2415, 2595, 5127]  # every process start of the recording, and the key
+
+  - log: logs/minint-powershell-controlset001.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/psh_stop_event_logging_controlset001_minint_key.zip
+    sha256: f7673e1dcf64557e782fa450dd072175767b2d1fa3388e25fabac881abc0821f
+    file: psh_stop_event_logging_controlset001_minint_key.json
+    events: [305, 841, 1492, 2082, 2437, 3284, 3291, 3825, 7348]  # every process start of the recording, and the key
+
+  - log: logs/minint-meterpreter.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/reg_stop_event_logging_controlset_minint_key.zip
+    sha256: e741989173a43216843507b25f5e6dbb5993419208801526ea21b61ed22af259
+    file: reg_stop_event_logging_controlset_minint_key.json
+    events: [600, 842, 1519, 2596, 2603, 2769, 4919]  # every process start of the recording, and the key
+
+  - log: logs/minint-meterpreter-controlset001.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/reg_stop_event_logging_controlset001_minint_key.zip
+    sha256: 6d3d2f07cc048763d87f9eadc6f75f117ec5feb704ebcb2a5be8aa40f74d85ce
+    file: reg_stop_event_logging_controlset001_minint_key.json
+    events: [535, 766, 1421, 2281, 2289, 2456, 4072]  # every process start of the recording, and the key
+
+  - log: logs/hive-sam.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/credential_access/host/empire_shell_reg_dump_sam.zip
+    sha256: 5a8ee19860f35da6d4bcadf15178a085b469086c461d3d873d0f4adedba41f0a
+    file: empire_shell_reg_dump_sam_2020-09-22042823.json
+    events: [227]  # reg.exe starts, as Sysmon tells it
+
+  - log: logs/hive-sam-security-log.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/credential_access/host/empire_shell_reg_dump_sam.zip
+    sha256: 5a8ee19860f35da6d4bcadf15178a085b469086c461d3d873d0f4adedba41f0a
+    file: empire_shell_reg_dump_sam_2020-09-22042823.json
+    events: [251]  # the same start, as the Security log tells it (event 4688)
+
+  - log: logs/hive-system.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/credential_access/host/cmd_dumping_ntds_dit_file_volume_shadow_copy.zip
+    sha256: aed847c1571ec3ef906f2b844d343bb3897eec4cf856b8f0939e934646348378
+    file: cmd_dumping_ntds_dit_file_volume_shadow_copy.json
+    events: [15505]  # reg.exe starts
+
+  - log: logs/hive-security-psexec.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/credential_access/host/cmd_psexec_lsa_secrets_dump.zip
+    sha256: c52e6145fefe37373a5274e2976ccf6d62e4d33e13c55dc1a2ce17f00506d1a6
+    file: cmd_psexec_lsa_secrets_dump_2020-10-1903305471.json
+    events: [68, 130, 203]  # PsExec.exe starts, then its service, then reg.exe
+
+  - log: logs/sam-copied-by-esentutl.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/credential_access/host/cmd_sam_copy_esentutl.zip
+    sha256: f7a71135778aeff605abcb88a14a076f0814ab5cb136d07103bdf13c45551b64
+    file: cmd_sam_copy_esentutl_2020-10-1900290001.json
+    events: [890]  # the only process start of the recording
+
+  - log: logs/reg-query.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/discovery/host/cmd_discover_iexplorer_version_registry.zip
+    sha256: 3215b22ff18ea946923431a51edc83e3e0ba5d4b559ff1d6b7d27c16cc5803da
+    file: cmd_discover_iexplorer_version_registry_2020-10-2123281491.json
+    events: [31]  # reg.exe starts
+
+  - log: logs/account-added.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/empire_wmic_add_user_backdoor.zip
+    sha256: 4b18e693ed39cc75c429bc6f4b02400eda7dd01f336303e3edaf3cc3262bbac4
+    file: empire_wmic_add_user_backdoor_2020-09-14080546.json
+    events: [414, 591]  # net.exe and net1.exe start on the target, as Sysmon tells it
+
+  - log: logs/account-added-security-log.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/defense_evasion/host/empire_wmic_add_user_backdoor.zip
+    sha256: 4b18e693ed39cc75c429bc6f4b02400eda7dd01f336303e3edaf3cc3262bbac4
+    file: empire_wmic_add_user_backdoor_2020-09-14080546.json
+    events: [696, 763]  # the same two starts, as the Security log tells them (event 4688)
+
+  - log: logs/accounts-listed.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/discovery/host/empire_shell_net_local_users.zip
+    sha256: a2cf8016ad2a134f61aec5133bd0aa54f662aa4165f60b30f4204fd31787576c
+    file: empire_shell_net_local_users_2020-09-21192606.json
+    events: [144, 184]  # net.exe and net1.exe start
+
+  - log: logs/administrators-listed.jsonl
+    url: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/datasets/atomic/windows/discovery/host/empire_shell_net_localgroup_administrators.zip
+    sha256: 7331af9e09f7cb457e7b5a44494e4b2612a810ae50254c6a2d996914d66fe663
+    file: empire_shell_net_localgroup_administrators_2020-09-21191843.json
+    events: [83, 113]  # net.exe and net1.exe start
+
+  # Somebody sets up an ordinary Windows 7 and installs everyday programs. Taken: the first start of every program;
+  # every start of cmd.exe, powershell.exe, reg.exe, rundll32.exe and wmic.exe; and every key below Control that a
+  # program created, once for each program and key.
+  - log: logs/normal-windows7.jsonl
+    url: https://github.com/NextronSystems/evtx-baseline/releases/download/v0.8.5/win7-x86.tgz
+    sha256: e755f3cd48f8a3dc8877c46622339cd44fa0929981fcfd79ada63c2bafb62b9f
+    file: win7-x86/Microsoft-Windows-Sysmon%4Operational.evtx
+    # 96 process starts and 38 registry keys
+    events: [
+      4, 27, 49, 63, 233, 1454, 1456, 1471, 1543, 1774, 1783, 2539, 2552, 2602, 2617, 2625, 3037, 3039,
+      3581, 4190, 4397, 4513, 4524, 4624, 4634, 5026, 5078, 8626, 8682, 9379, 11809, 11984, 12049, 12174,
+      12269, 12521, 12588, 12700, 12812, 12924, 13020, 13131, 14280, 14538, 15813, 15900, 17434, 18186,
+      40907, 40964, 41489, 41655, 41799, 44127, 44174, 44294, 44559, 44864, 45077, 48479, 48935, 52314,
+      54203, 54243, 59304, 59686, 59815, 61312, 62268, 62508, 62620, 62681, 64500, 64943, 65128, 65175,
+      65176, 65177, 65220, 65221, 65222, 65223, 65225, 65227, 65228, 65229, 65295, 66179, 66379, 66380,
+      66381, 66509, 67664, 67715, 84130, 86707, 88935, 88995, 89975, 90368, 91711, 92776, 94526, 96454,
+      96541, 96705, 96817, 96932, 97069, 97750, 97987, 98027, 98162, 100358, 101331, 103866, 103904, 104006,
+      109090, 109601, 109983, 110746, 119322, 119400, 119459, 119467, 119541, 119584, 119625, 119632,
+      119645, 119758, 120904, 122533,
+    ]
+    normal: true

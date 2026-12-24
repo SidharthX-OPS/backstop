@@ -1,0 +1,33 @@
+{
+  "outcomes": {
+    "account_created/list-administrators": "TN",
+    "account_created/list-users": "TN",
+    "account_created/normal": "TN",
+    "account_created/wmic": "TP",
+    "account_created/wmic-security-log": "TP",
+    "minint_command_line/another-reg-command": "TN",
+    "minint_command_line/cmd": "TP",
+    "minint_command_line/cmd-controlset001": "TP",
+    "minint_command_line/meterpreter": "FN",
+    "minint_command_line/meterpreter-controlset001": "FN",
+    "minint_command_line/normal": "TN",
+    "minint_command_line/powershell": "FN",
+    "minint_command_line/powershell-controlset001": "FN",
+    "minint_registry/cmd": "TP",
+    "minint_registry/cmd-controlset001": "TP",
+    "minint_registry/meterpreter": "TP",
+    "minint_registry/meterpreter-controlset001": "TP",
+    "minint_registry/normal": "TN",
+    "minint_registry/powershell": "TP",
+    "minint_registry/powershell-controlset001": "TP",
+    "registry_hive_saved/esentutl": "FN",
+    "registry_hive_saved/normal": "TN",
+    "registry_hive_saved/reg-add": "TN",
+    "registry_hive_saved/reg-query": "TN",
+    "registry_hive_saved/sam": "TP",
+    "registry_hive_saved/sam-security-log": "TP",
+    "registry_hive_saved/security-psexec": "TP",
+    "registry_hive_saved/system": "TP"
+  },
+  "version": 1
+}

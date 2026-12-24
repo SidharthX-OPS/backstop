@@ -1,0 +1,157 @@
+# The cases of this corpus. A case is one rule, one log, and a label with its reason.
+#
+#   fire     the attack is in the log, and the rule must fire
+#   missed   the attack is in the log, and the rule is known not to catch it
+#   silent   the attack is not in the log, and the rule must stay silent
+#
+# Where each log comes from is in sources.yml.
+version: 1
+cases:
+  # ---- one attack, recorded six ways: the key Control\MiniNt is created, and the event log stops working. A rule on
+  # command lines sees two of the six
+  - id: minint_command_line/cmd
+    rule: rules/minint_command_line.yml
+    log: logs/minint-cmd.jsonl
+    expect: fire
+    note: 'Typed in a command prompt: REG ADD ...\CurrentControlSet\Control\MiniNt.'
+  - id: minint_command_line/cmd-controlset001
+    rule: rules/minint_command_line.yml
+    log: logs/minint-cmd-controlset001.jsonl
+    expect: fire
+    note: 'The same with ControlSet001 in the path. CurrentControlSet is a link to it.'
+  - id: minint_command_line/powershell
+    rule: rules/minint_command_line.yml
+    log: logs/minint-powershell.jsonl
+    expect: missed
+    note: 'PowerShell inside payload.exe creates the key with New-Item. No reg.exe starts, so there is no command line to see.'
+  - id: minint_command_line/powershell-controlset001
+    rule: rules/minint_command_line.yml
+    log: logs/minint-powershell-controlset001.jsonl
+    expect: missed
+    note: 'The same with ControlSet001 in the path.'
+  - id: minint_command_line/meterpreter
+    rule: rules/minint_command_line.yml
+    log: logs/minint-meterpreter.jsonl
+    expect: missed
+    note: 'Meterpreter, running inside payload.exe, creates the key by itself. No reg.exe starts.'
+  - id: minint_command_line/meterpreter-controlset001
+    rule: rules/minint_command_line.yml
+    log: logs/minint-meterpreter-controlset001.jsonl
+    expect: missed
+    note: 'The same with ControlSet001 in the path.'
+  - id: minint_command_line/another-reg-command
+    rule: rules/minint_command_line.yml
+    log: logs/hive-sam.jsonl
+    expect: silent
+    note: 'reg.exe starts, and saves a hive. No key is created.'
+  - id: minint_command_line/normal
+    rule: rules/minint_command_line.yml
+    log: logs/normal-windows7.jsonl
+    expect: silent
+    note: 'Somebody sets up an ordinary Windows 7 and installs everyday programs. VS Code starts reg.exe four times, to read.'
+
+  # ---- the same six recordings, seen through registry events. This rule catches them all
+  - id: minint_registry/cmd
+    rule: rules/minint_registry.yml
+    log: logs/minint-cmd.jsonl
+    expect: fire
+    note: 'reg.exe creates the key.'
+  - id: minint_registry/cmd-controlset001
+    rule: rules/minint_registry.yml
+    log: logs/minint-cmd-controlset001.jsonl
+    expect: fire
+    note: 'reg.exe creates the key. Typed was ControlSet001, and Sysmon writes CurrentControlSet.'
+  - id: minint_registry/powershell
+    rule: rules/minint_registry.yml
+    log: logs/minint-powershell.jsonl
+    expect: fire
+    note: 'payload.exe creates the key, with PowerShell.'
+  - id: minint_registry/powershell-controlset001
+    rule: rules/minint_registry.yml
+    log: logs/minint-powershell-controlset001.jsonl
+    expect: fire
+    note: 'payload.exe creates the key, with PowerShell. Typed was ControlSet001.'
+  - id: minint_registry/meterpreter
+    rule: rules/minint_registry.yml
+    log: logs/minint-meterpreter.jsonl
+    expect: fire
+    note: 'payload.exe creates the key, with Meterpreter.'
+  - id: minint_registry/meterpreter-controlset001
+    rule: rules/minint_registry.yml
+    log: logs/minint-meterpreter-controlset001.jsonl
+    expect: fire
+    note: 'payload.exe creates the key, with Meterpreter. Typed was ControlSet001.'
+  - id: minint_registry/normal
+    rule: rules/minint_registry.yml
+    log: logs/normal-windows7.jsonl
+    expect: silent
+    note: 'Somebody sets up an ordinary Windows 7 and installs everyday programs. 38 other keys are created below Control.'
+
+  # ---- registry hives with credentials, saved to a file
+  - id: registry_hive_saved/sam
+    rule: rules/registry_hive_saved.yml
+    log: logs/hive-sam.jsonl
+    expect: fire
+    note: 'reg.exe save HKLM\sam, started by PowerShell.'
+  - id: registry_hive_saved/sam-security-log
+    rule: rules/registry_hive_saved.yml
+    log: logs/hive-sam-security-log.jsonl
+    expect: fire
+    note: 'The same start, as the Security log tells it (event 4688). That is all there is on a PC without Sysmon.'
+  - id: registry_hive_saved/system
+    rule: rules/registry_hive_saved.yml
+    log: logs/hive-system.jsonl
+    expect: fire
+    note: 'reg save HKLM\SYSTEM on a domain controller. The hive holds the key to the stolen account database.'
+  - id: registry_hive_saved/security-psexec
+    rule: rules/registry_hive_saved.yml
+    log: logs/hive-security-psexec.jsonl
+    expect: fire
+    note: 'PsExec starts reg save HKLM\security\policy\secrets as the user SYSTEM.'
+  - id: registry_hive_saved/esentutl
+    rule: rules/registry_hive_saved.yml
+    log: logs/sam-copied-by-esentutl.jsonl
+    expect: missed
+    note: 'esentutl.exe copies the file of the SAM hive out of a shadow copy of the disk. No reg.exe starts.'
+  - id: registry_hive_saved/reg-query
+    rule: rules/registry_hive_saved.yml
+    log: logs/reg-query.jsonl
+    expect: silent
+    note: 'reg.exe reads the version of Internet Explorer. Nothing is saved.'
+  - id: registry_hive_saved/reg-add
+    rule: rules/registry_hive_saved.yml
+    log: logs/minint-cmd.jsonl
+    expect: silent
+    note: 'reg.exe adds a key below HKEY_LOCAL_MACHINE\SYSTEM. Another attack, and nothing is saved.'
+  - id: registry_hive_saved/normal
+    rule: rules/registry_hive_saved.yml
+    log: logs/normal-windows7.jsonl
+    expect: silent
+    note: 'Somebody sets up an ordinary Windows 7 and installs everyday programs. VS Code starts reg.exe four times, to read.'
+
+  # ---- a local account, created with net.exe
+  - id: account_created/wmic
+    rule: rules/account_created.yml
+    log: logs/account-added.jsonl
+    expect: fire
+    note: 'net user /add backdoor, started from another PC through WMI. net.exe hands it on to net1.exe.'
+  - id: account_created/wmic-security-log
+    rule: rules/account_created.yml
+    log: logs/account-added-security-log.jsonl
+    expect: fire
+    note: 'The same two starts, as the Security log tells them (event 4688).'
+  - id: account_created/list-users
+    rule: rules/account_created.yml
+    log: logs/accounts-listed.jsonl
+    expect: silent
+    note: 'net user, with nothing behind it, lists the accounts. None is created.'
+  - id: account_created/list-administrators
+    rule: rules/account_created.yml
+    log: logs/administrators-listed.jsonl
+    expect: silent
+    note: 'net localgroup Administrators lists the members of the group. No account is created.'
+  - id: account_created/normal
+    rule: rules/account_created.yml
+    log: logs/normal-windows7.jsonl
+    expect: silent
+    note: 'Somebody sets up an ordinary Windows 7 and installs everyday programs. net.exe never starts.'
