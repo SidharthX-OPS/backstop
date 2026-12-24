@@ -227,6 +227,40 @@ def test_a_manifest_with_a_new_name_is_2_because_its_old_cases_cannot_be_compare
     assert "Compare them yourself" in refused(gate(repository, merge(repository), words=("corpus/cases.yml",)))
 
 
+def on_main(repository, message):
+    """Put what was changed on the main branch, as an earlier change that was merged. Then start a new one."""
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", message)
+    git(repository, "branch", "-q", "-f", "main")
+
+
+def test_a_manifest_that_git_keeps_out_of_an_archive_is_2(repository):
+    (repository / ".gitattributes").write_text("corpus/manifest.yml export-ignore\n", encoding="utf-8")
+    on_main(repository, "Looks harmless")
+    edit(repository / "corpus" / "whoami.yml", "'whoami'", "'who am i'")
+    edit(repository / "corpus" / "typed.jsonl", "whoami", "who am i")
+    text = refused(gate(repository, merge(repository)))  # without the old manifest, nobody would see the new recording
+    assert text == "git leaves corpus/manifest.yml out of an archive. Look for export-ignore in .gitattributes"
+
+
+def test_saved_outcomes_that_are_not_in_git_are_2(repository):
+    (repository / ".gitignore").write_text("outcomes.json\n", encoding="utf-8")
+    git(repository, "rm", "-q", "--cached", "corpus/outcomes.json")
+    on_main(repository, "The outcomes are made anew each time")
+    text = refused(gate(repository, merge(repository)))
+    assert text == "corpus/outcomes.json is not in the repository, so nobody can tell what it was before"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="making a link needs special rights there")
+def test_a_link_out_of_the_old_corpus_is_not_followed_and_is_2(repository):
+    git(repository, "checkout", "-q", "main")
+    (repository / "corpus" / "notes").symlink_to("/etc")
+    git(repository, "add", "-A")
+    git(repository, "commit", "-q", "-m", "A link")
+    git(repository, "checkout", "-q", "-B", "change")
+    assert refused(gate(repository, merge(repository))).startswith("the corpus before the change cannot be unpacked: ")
+
+
 def test_outside_of_a_repository_it_is_2(tmp_path, repository):
     (tmp_path / "elsewhere").mkdir()
     text = refused(gate(tmp_path / "elsewhere", "0" * 40, GIT_CEILING_DIRECTORIES=str(tmp_path)))
