@@ -260,6 +260,14 @@ def test_seed_keeps_one_more_field_when_it_is_named(recording, tmp_path, capsys)
     assert next(read_events(case)) == {"EventID": 13, "TargetObject": "HKLM\\Software\\alice"}
 
 
+def test_seed_writes_half_a_letter_in_a_way_that_can_be_read_again(tmp_path):
+    line = {"CommandLine": "a\ud800b \u0936"}  # Windows allows this in a command line, and a text file does not
+    (tmp_path / "recording.jsonl").write_text(json.dumps(line) + "\n", encoding="utf-8")
+    case = tmp_path / "case.jsonl"
+    assert main(["seed", str(tmp_path / "recording.jsonl"), "1", str(case)]) == 0
+    assert list(read_events(case)) == [line]
+
+
 @pytest.mark.parametrize(
     ("words", "message"),
     [

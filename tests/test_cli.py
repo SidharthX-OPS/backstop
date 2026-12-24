@@ -50,6 +50,11 @@ def test_a_crash_is_never_reported_as_no(ask, capsys):
     assert "RuntimeError: a bug in the engine" in err and "internal error" in err
 
 
+def test_ctrl_c_stops_the_program_and_is_no_answer(ask):
+    with pytest.raises(KeyboardInterrupt):  # Python then ends with a code of its own, which is neither 0 nor 1
+        ask(lambda: refuse(KeyboardInterrupt()))
+
+
 def test_a_call_without_a_command_is_2(capsys):
     with pytest.raises(SystemExit) as stopped:
         main([])
