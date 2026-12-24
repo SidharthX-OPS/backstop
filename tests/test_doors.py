@@ -1,5 +1,6 @@
 """The doors of Backstop: the few places where the text of a file becomes Python data. These tests read the source."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -39,9 +40,44 @@ def test_load_yaml_refuses_an_alias():
         load_yaml("first: &name [a, b]\nsecond: *name\n")
 
 
-def test_load_yaml_names_text_that_is_nested_too_deep():
-    with pytest.raises(yaml.YAMLError, match="nested deeper than Python can follow"):
-        load_yaml("[" * 10_000)
+def lists(levels):
+    return "[" * levels + "]" * levels
+
+
+def objects(levels):
+    return '{"a": ' * levels + "1" + "}" * levels
+
+
+# Python itself has no fixed limit: version 3.14 follows as deep as the memory of the computer allows
+@pytest.mark.parametrize("load", [load_yaml, load_json])
+@pytest.mark.parametrize("nested", [lists, objects])
+def test_fifty_levels_are_read_and_one_more_is_refused(load, nested):
+    assert load(nested(50)) == json.loads(nested(50))
+    for levels in (51, 200_000):
+        with pytest.raises((yaml.YAMLError, ValueError), match="nested more than 50 levels deep"):
+            load(nested(levels))
+
+
+@pytest.mark.parametrize("load", [load_yaml, load_json])
+@pytest.mark.parametrize(
+    "text",
+    ["[" + ", ".join([lists(49)] * 60) + "]", '["' + "[" * 60 + '"]', r'["\\", "\"' + "[" * 60 + r'\\", "{"]'],
+    ids=["many side by side", "in a text", "in a text, behind a quote"],
+)
+def test_only_what_stands_inside_each_other_counts(load, text):
+    assert load(text) == json.loads(text)
+
+
+@pytest.mark.parametrize("before", [r'"\\"', r'"\\\""', r'"]]]"', r'"\"]"'])
+def test_no_text_hides_the_depth_behind_it(before):
+    with pytest.raises(ValueError, match="nested more than 50 levels deep"):
+        load_json(f"[{before}, {lists(50)}]")
+
+
+def test_the_json_module_never_gets_a_text_that_is_too_deep(monkeypatch):
+    monkeypatch.setattr(json, "loads", lambda *_, **__: pytest.fail("it got the text"))
+    with pytest.raises(ValueError, match="nested more than 50 levels deep"):
+        load_json(lists(51))
 
 
 def test_load_json_reads_data():
@@ -54,10 +90,9 @@ def test_load_json_reads_data():
         ('{"Image": "whoami.exe", "Image": "calc.exe"}', "the key 'Image' is written twice"),
         ('{"a": {"b": 1, "c": 2, "b": 3}}', "the key 'b' is written twice"),
         ('{"n": ' + "9" * 5000 + "}", "4300"),
-        ("[" * 100_000 + "]" * 100_000, "nested deeper than Python can follow"),
         ("{", "Expecting"),
     ],
-    ids=["a key twice", "a key twice, further in", "a number of 5,000 digits", "100,000 levels", "not JSON"],
+    ids=["a key twice", "a key twice, further in", "a number of 5,000 digits", "not JSON"],
 )
 def test_load_json_fails_in_one_way(text, message):
     with pytest.raises(ValueError, match=message):
