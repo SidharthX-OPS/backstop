@@ -31,3 +31,22 @@ jobs:
       - run: python -m ruff check .
       - run: python -m mypy
       - run: python -m pytest -q
+
+  public-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --require-hashes -r requirements.lock
+      - run: python -m pip install --no-deps --no-build-isolation -e .
+      # The rules that people really use, at a fixed commit. They are read here, and are no part of this repository.
+      - run: |
+          git init -q sigma
+          git -C sigma fetch -q --depth 1 https://github.com/SigmaHQ/sigma 7e5653f48a85fd2e12f79f2ead7451776e49dce0
+          git -C sigma checkout -q FETCH_HEAD
+      - run: python tools/coverage.py sigma 94

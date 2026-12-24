@@ -12,12 +12,13 @@ license-files = ["LICENSE"]
 authors = [{ name = "Sidharth" }]
 requires-python = ">=3.11"
 dependencies = [
-    "pysigma>=2.5,<3",       # reads Sigma rules, and brings RE2 for regular expressions
+    "pysigma>=2.5,<3",       # reads Sigma rules
     "pyyaml>=6.0.4,<7",      # reads the text of rules and manifests
+    "google-re2>=1.1",       # runs regular expressions. pySigma needs it too, so it is no extra package
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "mypy>=2", "ruff>=0.17", "types-PyYAML", "setuptools>=77"]
+dev = ["pytest>=9", "hypothesis>=6", "mypy>=2", "ruff>=0.17", "types-PyYAML", "setuptools>=77"]
 
 [project.scripts]
 backstop = "backstop.cli:main"

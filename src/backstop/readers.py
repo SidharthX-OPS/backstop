@@ -18,6 +18,7 @@ from sigma.rule import SigmaRule
 
 from backstop.errors import DataLoadError, RuleLoadError
 from backstop.limits import Limits
+from backstop.regex import POLICY
 
 log = logging.getLogger(__name__)  # its name is "backstop.readers"
 
@@ -136,7 +137,7 @@ def load_rule(path: str | Path, limits: Limits = Limits()) -> SigmaRule:
         if kind in data:
             raise RuleLoadError(f"{p} holds a Sigma {kind}. Backstop takes rules that ask about one event at a time")
     try:
-        rules = SigmaCollection.from_dicts([data]).rules
+        rules = SigmaCollection.from_dicts([data], policy=POLICY).rules
     except SigmaError as e:
         raise RuleLoadError(f"invalid Sigma rule {p}: {e}") from e
     except (AttributeError, TypeError) as e:

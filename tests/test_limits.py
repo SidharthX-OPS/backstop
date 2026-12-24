@@ -6,7 +6,8 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from backstop.errors import DataLoadError
+from backstop.engine import rule_fires
+from backstop.errors import DataLoadError, RuleLoadError
 from backstop.limits import Limits
 from backstop.readers import load_rule, read_events
 
@@ -81,3 +82,47 @@ def test_a_rule_file_over_the_limit_is_refused_without_being_read(tmp_path):
     message, peak = refusal_and_peak(lambda: load_rule(rule, Limits(max_file_bytes=10_000)))
     assert "is larger than 10000 bytes" in message
     assert peak < 300_000
+
+
+# ---- the condition of a rule ---------------------------------------------------------------------------------------
+def rule_with(tmp_path, condition):
+    rule = tmp_path / "rule.yml"
+    rule.write_text(
+        "title: T\nlogsource:\n    category: process_creation\n"
+        f"detection:\n    a:\n        Image: x\n    condition: {condition}\n",
+        encoding="utf-8",
+    )
+    return load_rule(rule)
+
+
+@pytest.mark.parametrize(
+    "condition",
+    [
+        "(" * 50 + "a" + ")" * 50,  # 101 words and parentheses, one more than the limit
+        "not " * 100 + "a",
+        " or ".join(["a"] * 51),
+        "(" * 5000 + "a" + ")" * 5000,
+        "not " * 5000 + "a",
+        " or ".join(["a"] * 5000),
+    ],
+    ids=["parentheses", "not", "or", "5,000 parentheses", "5,000 times not", "5,000 times or"],
+)
+def test_a_condition_over_the_limit_is_refused_before_anything_parses_it(tmp_path, condition):
+    with pytest.raises(RuleLoadError, match="the condition has more than 100 words and parentheses"):
+        rule_fires(rule_with(tmp_path, condition), [{"Image": "x"}])
+
+
+@pytest.mark.parametrize("condition", ["(" * 49 + "a" + ")" * 49, "not " * 99 + "a"], ids=["parentheses", "not"])
+def test_a_condition_that_pysigma_cannot_follow_is_a_refusal_and_not_a_crash(tmp_path, condition):
+    with pytest.raises(RuleLoadError, match="nested deeper than pySigma can follow"):
+        rule_fires(rule_with(tmp_path, condition), [{"Image": "x"}])
+    assert rule_fires(rule_with(tmp_path, "a"), [{"Image": "x"}]) is True  # and the next rule is read as before
+
+
+@pytest.mark.parametrize(
+    ("condition", "fires"),
+    [("(" * 5 + "a" + ")" * 5, True), ("not not not a", False), (" or ".join(["a"] * 50), True)],
+    ids=["five parentheses", "three times not", "fifty names"],
+)
+def test_a_condition_that_a_person_might_write_is_answered(tmp_path, condition, fires):
+    assert rule_fires(rule_with(tmp_path, condition), [{"Image": "x"}]) is fires
