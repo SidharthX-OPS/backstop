@@ -1,7 +1,9 @@
 """The build server runs what these files say. The tests hold what they may and may never say. The GitHub Action runs on
 the build servers of other people, so it has rules of its own."""
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,13 +34,14 @@ def test_pull_requests_and_the_main_branch_are_tested_and_only_a_tag_starts_a_re
 def test_the_token_of_a_job_can_only_read_and_no_job_asks_for_a_secret(name):
     assert ORDERS[name]["permissions"] == {"contents": "read"}
     more = {job: orders["permissions"] for job, orders in ORDERS[name]["jobs"].items() if "permissions" in orders}
-    assert more == ({"publish": {"id-token": "write"}} if name == "release.yml" else {})
+    asks = {"approval": {"actions": "read"}, "publish": {"id-token": "write"}}
+    assert more == (asks if name == "release.yml" else {})
     assert "secrets" not in TEXT[name]
 
 
 def test_the_job_that_can_publish_runs_no_code_of_ours_and_only_after_everything_else():
     build, publish = (ORDERS["release.yml"]["jobs"][name] for name in ("build", "publish"))
-    assert publish["needs"] == "build" and publish["environment"]["name"] == "pypi"
+    assert publish["needs"] == ["approval", "build"] and publish["environment"]["name"] == "pypi"
     assert [step["uses"].split("@")[0] for step in publish["steps"]] == [
         "actions/download-artifact",
         "pypa/gh-action-pypi-publish",
@@ -46,6 +49,23 @@ def test_the_job_that_can_publish_runs_no_code_of_ours_and_only_after_everything
     runs = [step["run"].removeprefix("python ") for step in build["steps"] if "run" in step][2:]
     tried = ["tools/package.py build dist", "tools/package.py try dist"]
     assert runs == ['tools/package.py check "$GITHUB_REF_NAME"', "-m pytest -q", *tried]
+
+
+# what GitHub says about the environment: the kinds of its rules, and nothing if there is no environment
+@pytest.mark.skipif(os.name == "nt", reason="the job runs on Linux")
+@pytest.mark.parametrize("rules", ["", "branch_policy", "wait_timer branch_policy", "wait_timer required_reviewers"])
+def test_a_release_stops_when_nobody_has_to_approve_it(rules, tmp_path):
+    [step] = ORDERS["release.yml"]["jobs"]["approval"]["steps"]
+    asked = "api repos/me/mine/environments/pypi --jq .protection_rules[].type"
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/sh\n[ "$*" = "{asked}" ] && [ -n "{rules}" ] && printf "%s\\n" {rules}\n', encoding="utf-8")
+    gh.chmod(0o755)
+    here = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "GITHUB_REPOSITORY": "me/mine"}
+    done = subprocess.run(["/bin/bash", "-e", "-c", step["run"]], env=here, capture_output=True, text=True, check=False)
+    if "required_reviewers" in rules:
+        assert (done.returncode, done.stdout) == (0, "required_reviewers\n")
+    else:
+        assert done.returncode == 1 and done.stdout.startswith("::error::Nobody has to approve this release. ")
 
 
 @pytest.mark.parametrize("name", ORDERS)
