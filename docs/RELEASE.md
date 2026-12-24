@@ -14,8 +14,8 @@
    | Environment | `pypi` |
 
    From then on, PyPI takes the package from this workflow only. There is no password and no key that could be stolen. The name is not reserved before the first release: if somebody else takes it, the release fails and nothing is published.
-3. On GitHub, open **Settings**, **Environments**, and make an environment called `pypi`. Name yourself under **Required reviewers**, and allow only tags that begin with `v`. So nothing is published before you have pressed a button. The workflow looks for the reviewer, and publishes nothing if there is none.
-4. On GitHub, open **Settings** and the page about security, and switch on **Private vulnerability reporting**. [SECURITY.md](../SECURITY.md) sends people there.
+3. *Done on 24 December 2026.* On GitHub, open **Settings**, **Environments**, and make an environment called `pypi`. Name yourself under **Required reviewers**, and allow only tags that begin with `v`. So nothing is published before you have pressed a button. The workflow looks for the reviewer, and publishes nothing if there is none.
+4. *Done on 24 December 2026.* On GitHub, open **Settings**, **Advanced Security**, and switch on **Private vulnerability reporting**. [SECURITY.md](../SECURITY.md) sends people there.
 
 ## Every time
 
