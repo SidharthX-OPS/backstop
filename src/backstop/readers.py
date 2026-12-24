@@ -35,13 +35,17 @@ EVTX_ADVICE = "If Windows had the log open when it was copied, `wevtutil epl` ma
 
 
 CONTROL = {"Cc", "Zl", "Zp", "Cs"}  # control characters, two more that begin a new line, and half a character
+NOTHING = "\ufffe\uffff"  # two numbers that stand for no character, and that no XML file may hold
 TURNING = {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}  # what turns the direction of a text around
 
 
 def has_control(text: str) -> bool:
     """Does the text hold a character that changes how a line looks, such as a line break, a tab, an escape, or one
     that makes the rest of the line run backwards? The letters of every script are ordinary characters."""
-    return any(unicodedata.category(char) in CONTROL or unicodedata.bidirectional(char) in TURNING for char in text)
+    return any(
+        unicodedata.category(char) in CONTROL or unicodedata.bidirectional(char) in TURNING or char in NOTHING
+        for char in text
+    )
 
 
 # ---- YAML and JSON -------------------------------------------------------------------------------------------------

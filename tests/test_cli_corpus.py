@@ -47,7 +47,7 @@ def break_rule(manifest):
 def test_a_corpus_that_is_as_labelled_is_0(small, capsys):
     assert corpus(small) == 0
     assert capsys.readouterr().out == (
-        "whoami.yml: 3 cases, TP 1, FN 1, FP 0, TN 1, precision 1.00, recall 0.50\n"
+        "rule: whoami.yml, 3 cases, TP 1, FN 1, FP 0, TN 1, precision 1.00, recall 0.50\n"
         "AS LABELLED: 3 of 3 cases did what their labels say\n"
     )
 
@@ -57,9 +57,9 @@ def test_every_case_that_is_not_as_labelled_is_named(small, capsys):
     edit(small, "expect: fire, note: whoami", "expect: silent, note: whoami")
     assert corpus(small) == 1
     assert capsys.readouterr().out == (
-        "FP  typed: labelled silent, and the rule fired\n"
-        "FN  renamed: labelled fire, and the rule did not fire\n"
-        "whoami.yml: 3 cases, TP 0, FN 1, FP 1, TN 1, precision 0.00, recall 0.00\n"
+        "rule: whoami.yml, 3 cases, TP 0, FN 1, FP 1, TN 1, precision 0.00, recall 0.00\n"
+        "FP: typed should stay silent, and fired\n"
+        "FN: renamed should fire, and did not\n"
         "NOT AS LABELLED: 2 of 3 cases did not do what their labels say\n"
     )
 
@@ -67,8 +67,8 @@ def test_every_case_that_is_not_as_labelled_is_named(small, capsys):
 def test_a_known_miss_that_fires_asks_for_another_label(small, capsys):
     edit(small.parent / "renamed.jsonl", "wentworth", "whoami")
     assert corpus(small) == 1
-    wanted = "TP  renamed: labelled missed, and the rule fired. It catches this now: change the label to fire\n"
-    assert capsys.readouterr().out.startswith(wanted)
+    wanted = "TP: renamed is labelled missed, and fired. The rule catches it now: change the label to fire"
+    assert capsys.readouterr().out.splitlines()[1] == wanted
 
 
 def test_a_ratio_that_does_not_exist_is_n_a(small, capsys):
@@ -76,7 +76,7 @@ def test_a_ratio_that_does_not_exist_is_n_a(small, capsys):
     for name in ("typed", "renamed"):
         (small.parent / f"{name}.jsonl").unlink()
     assert corpus(small) == 0
-    assert "TN 1, precision n/a, recall n/a\n" in capsys.readouterr().out
+    assert "rule: whoami.yml, 1 case, TP 0, FN 0, FP 0, TN 1, precision n/a, recall n/a\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -116,7 +116,7 @@ def changes(capsys):
 
 def test_a_run_like_the_saved_one_is_unchanged(small, saved, capsys):
     assert corpus(small, "--against", saved) == 0
-    assert changes(capsys) == [f"UNCHANGED: every case has the outcome that is saved in {saved}"]
+    assert changes(capsys) == ["UNCHANGED: every case has its saved outcome"]
 
 
 def test_a_rule_that_got_worse_is_noticed_although_its_label_was_bent_to_fit(small, saved, capsys):
@@ -127,7 +127,7 @@ def test_a_rule_that_got_worse_is_noticed_although_its_label_was_bent_to_fit(sma
     assert corpus(small, "--against", saved) == 1  # the saved outcomes do
     assert changes(capsys) == [
         "worse: typed was TP, and is FN",
-        f"WORSE THAN SAVED: 1 worse, 0 relabelled, 0 gone, 0 better, 0 new, compared with {saved}",
+        "WORSE THAN SAVED: 1 worse, 0 relabelled, 0 gone, 0 better, 0 new",
     ]
 
 
@@ -161,6 +161,13 @@ def test_one_step_back_never_makes_up_for_another(small, tmp_path, capsys, kinds
     assert [line.split(":")[0] for line in changes(capsys)] == [*kinds, "WORSE THAN SAVED"]
 
 
+def test_a_step_forward_never_makes_up_for_a_step_back(small, tmp_path, capsys):
+    before = tmp_path / "before.json"
+    save_outcomes(before, {"typed": "FN", "renamed": "TP", "quiet": "TN"})
+    assert corpus(small, "--against", before) == 1
+    assert changes(capsys)[-1] == "WORSE THAN SAVED: 1 worse, 0 relabelled, 0 gone, 1 better, 0 new"
+
+
 def test_better_and_new_are_no_step_back(small, tmp_path, capsys):
     before = tmp_path / "before.json"
     save_outcomes(before, {"typed": "FN", "renamed": "FN"})
@@ -168,7 +175,7 @@ def test_better_and_new_are_no_step_back(small, tmp_path, capsys):
     assert changes(capsys) == [
         "better: typed was FN, and is TP",
         "new: quiet is TN",
-        f"CHANGED: 0 worse, 0 relabelled, 0 gone, 1 better, 1 new, compared with {before}",
+        "CHANGED: 0 worse, 0 relabelled, 0 gone, 1 better, 1 new",
     ]
 
 

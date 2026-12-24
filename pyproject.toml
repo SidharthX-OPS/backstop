@@ -47,7 +47,7 @@ target-version = "py311"
 select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S603"]                     # a test asserts, and may start Python itself
+"tests/*" = ["S101", "S314", "S603"]             # a test asserts, reads the XML it made, and may start Python and git
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["backstop.limits.Limits"]

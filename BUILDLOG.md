@@ -1,9 +1,9 @@
 # Backstop build log
 
-**Next step:** review the pull requests of stages 1 to 5, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. In stage 5, confirm `docs/THREAT-MODEL.md`. Then stage 6.
+**Next step:** review the pull requests of stages 1 to 6, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. In stage 5, confirm `docs/THREAT-MODEL.md`. For stage 6, open the pull request that is broken on purpose, and see where it is red. Then stage 7, the first release.
 
 ## Now
-Stages 1 to 5 of 7 are built and wait for review. The 28 labels of the corpus and the threat model are proposals until Sidharth has confirmed them.
+Stages 1 to 6 of 7 are built and wait for review. The 28 labels of the corpus and the threat model are proposals until Sidharth has confirmed them.
 
 ## Log
 2026-10-11  Phase 1 done. Machine ready, self-check passed.
@@ -42,3 +42,12 @@ Stages 1 to 5 of 7 are built and wait for review. The 28 labels of the corpus an
 2026-12-24  A character that makes the rest of a line run backwards could still make an answer look like another one. It is written out now, like line breaks and escapes before it.
 2026-12-24  How it was checked: 2,600 forged .evtx files with correct checksums, 50,000 rules with one to three mistakes, and 50,000 runs of the command line with broken events, manifests and outcomes. They found five crashes in all. Each ended with exit code 2, so none was a wrong answer. All five are fixed, and the last rounds found none.
 2026-12-24  The first build on GitHub. Windows passes, and Linux with Python 3.14 found a mistake that no earlier check had shown: how deep JSON may be nested depended on the version of Python and on the memory of the computer. One file was refused on one computer and read on another. Backstop has a limit of its own now, 50 levels, for YAML and for JSON. The fix is in stage 1 and was merged forward.
+2026-12-24  Stage 6, the gate. This repository is a GitHub Action now. It checks every pull request against the corpus on its target branch, and turns red when a rule gets worse. GitHub marks the line of the rule that was changed. Backstop checks its own pull requests with it.
+2026-12-24  `backstop corpus` writes three reports: a summary in Markdown, marks for GitHub, and JUnit XML for other build servers. New against the plan: `--same-as` fails when the saved outcomes are not up to date. Without it, the next comparison would start from a state that never was.
+2026-12-24  Changed on the way: the lines of `backstop corpus` have one form now, `worse: NAME was TP, and is FN`. The numbers of the rules come first, and every group of findings ends with the line that sums it up.
+2026-12-24  Found while trying to fool the gate: whoever breaks a rule can change the recording until the rule fires again. The outcome stays the same, and the check stayed green. Now a case also has to ask the same rule about the same log as before.
+2026-12-24  Found while reading the source of GitHub's build machine: it obeys orders in the text that a program prints, and the old way to write one works at any place of a line. A rule titled `##[error]` could have done it. No name can now, in any command.
+2026-12-24  Found by the first build on Windows: Python 3.11 looks for a program in the current folder first, and that folder holds the files of the pull request. A `git.bat` in there was run, and could have decided the result. git is only taken from the folders in PATH now.
+2026-12-24  How it was checked: every report and the gate with real git repositories, the marks with a reader that follows GitHub's source, and random runs in which the exit code and the three reports must agree. 60,000 random names went through GitHub's own Markdown parser and came out letter by letter. The first round had found that a mail address became a link.
+2026-12-24  Sidharth handed the review to me, so I tried once more to keep the gate green with a broken rule. One way was left: an earlier change tells git to keep the manifest out of archives. The gate takes the old corpus out of git as an archive, so it could no longer see that a recording was changed. Now it says that a file is missing. It also refuses saved outcomes that are not in git: before, it called them new and compared nothing.
+2026-12-24  The proof: pull request 7 changes one word in a rule, on purpose. The check is red on Linux and on Windows, and GitHub marks the changed line and names the two cases that the rule no longer catches.

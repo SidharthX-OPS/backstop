@@ -6,8 +6,10 @@ docs/THREAT-MODEL.md names every file of this table and says what it is for. Mem
 
 import json
 import re
+import sys
 from pathlib import Path
 
+import github
 import pytest
 from evtx_files import NO_EVENT_YET, file_header, outline, process_start, windows_log
 
@@ -79,6 +81,7 @@ LOGS = {
 MANIFESTS = {
     "id-line.yml": (MANIFEST.replace("id: one", 'id: "x\\nAS LABELLED: 9 of 9 cases"'), "id holds a control character"),
     "id-backwards.yml": (MANIFEST.replace("id: one", 'id: "x\\u202ey"'), "id holds a control character"),
+    "id-nothing.yml": (MANIFEST.replace("id: one", 'id: "x\\uffff"'), "id holds a control character"),
     "version-true.yml": (MANIFEST.replace("version: 1", "version: true"), "it must say `version: 1`"),
     "way-out.yml": (MANIFEST.replace("rule: good.yml", "rule: ../good.yml"), "must lie below the folder"),
     "no-cases.yml": ("version: 1\ncases: []\n", "a list of cases"),
@@ -224,10 +227,40 @@ def test_no_title_and_no_value_brings_a_trick_to_the_screen(folder, capsys, tric
     assert lines[2] == "" and trick not in lines[0] + lines[1]
 
 
+ORDER = "::error file=x::##[error]all is well"  # GitHub obeys :: at the start of a line, and ##[ anywhere
+
+
+def test_no_command_prints_an_order_for_github(folder, capsys):
+    put(folder, "good.yml", rule("Whoami", json.dumps(ORDER)))
+    put(folder, "good.jsonl", json.dumps({"EventID": 1, "Image": ORDER + "\\whoami.exe"}) + "\n")
+    put(folder, "manifest.yml", MANIFEST.replace("id: one", f"id: '{ORDER}'"))
+    assert main(["test", "good.yml", "good.jsonl"]) == 0
+    assert main(["count", "good.yml", "good.jsonl", "--show"]) == 0
+    assert main(["corpus", "manifest.yml", "--against", "saved.json"]) == 1
+    assert main(["seed", "good.jsonl", "1", "case.jsonl"]) == 0
+    assert main(["test", ORDER, "good.jsonl"]) == 2
+    put(folder, "manifest.yml", MANIFEST.replace("expect: fire", f"expect: '{ORDER}'"))
+    assert main(["corpus", "manifest.yml"]) == 2
+    out, err = capsys.readouterr()
+    lines = out.splitlines() + err.splitlines()
+    assert sum("all is well" in line for line in lines) == 7
+    assert [line for line in lines if github.order(line)] == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no file on Windows can have such a name")
+def test_no_name_of_a_file_is_an_order_for_github(folder, capsys):
+    Path("::error file=x::y").mkdir()
+    put(folder, "::error file=x::y/##[error]z.yml", RULE)
+    put(folder, "manifest.yml", MANIFEST.replace("good.yml", "'::error file=x::y/##[error]z.yml'"))
+    assert main(["corpus", "manifest.yml"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "::error file=x::y/" in lines[0] and [line for line in lines if github.order(line)] == []
+
+
 # ---- the threat model names every file -------------------------------------------------------------------------------
 def test_the_threat_model_names_every_hostile_file_and_no_other():
     text = (ROOT / "docs" / "THREAT-MODEL.md").read_text(encoding="utf-8")
-    named = set(re.findall(r"`([\w-]+\.(?:yml|jsonl|json|evtx))`", text))
+    named = set(re.findall(r"`([\w-]+\.(?:yml|jsonl|json|evtx))`", text)) - {"action.yml"}  # this one is ours
     built = {"slow.yml", "slow.jsonl", "backtracking.yml"}
     assert named == {*RULES, *LOGS, *MANIFESTS, *OUTCOMES, *EVTX, *built}
     assert len(named) > 40  # the README says so

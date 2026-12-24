@@ -31,6 +31,8 @@ Nobody has to break in. It is enough to send a file: a pull request with a rule,
 
 The doors are the only places where a file becomes data. A door hands over all of a file, or refuses it by name. It never hands over a part and stays quiet about the rest.
 
+An answer has readers of its own, and each of them obeys some characters: a terminal, a browser, the build machine of GitHub. So there are doors out as well (`report.py`). A name goes through them as text, whatever it says.
+
 ## What was tried
 
 ### A rule, a manifest or saved outcomes
@@ -50,6 +52,7 @@ The doors are the only places where a file becomes data. A door hands over all o
 | `nobody.yml`: a condition that names no selection | a rule that can never fire looks healthy | Refused |
 | `correlation.yml`, `utf16.yml` | misread as something else | Refused by name |
 | `id-line.yml`, `id-backwards.yml`: an id with a line break, or one that turns the line around | forges a line of the answer | Refused. In every other text, such as a title or a command line, the character is written out as `\n` or `\u202e` |
+| `id-nothing.yml`: an id with U+FFFF, a number that stands for no character | a JUnit file that no program can read | Refused |
 | `way-out.yml`, and a folder that is really a link to somewhere else | reads files outside the corpus | Refused |
 | `no-cases.yml`, `version-true.yml`, `version-true.json`, `id-twice.json` | a corpus that checks nothing, or something else than it says | Refused |
 
@@ -70,11 +73,28 @@ A label that is changed to fit a broken rule is not refused, because it is a leg
 
 An `.evtx` file is unpacked by compiled code that is not part of Backstop. 2,600 forged files with correct checksums did not crash it. A file of 70 KB can unpack into 48 million letters: the library stops at 16 MB for one event, and Backstop refuses an event of more than 5 million letters.
 
+### A pull request
+
+The GitHub Action runs `tools/gate.py`. The one who opens the pull request may be a stranger, or an assistant that was told to make the check green. `tests/test_gate.py` tries all of this on real git repositories.
+
+| What was tried | The harm | What happens |
+|---|---|---|
+| The rule breaks. The same pull request changes its label and saves the new outcomes | the check stays green | Red. The outcomes on the target branch count, and not the ones that the pull request brings along |
+| It also changes the recording until the broken rule fires again | the check stays green | Red. Every log is compared with the one on the target branch |
+| A case is removed, or asks a rule that does fire | the check stays green | Red |
+| Files named `json.py` and `git.exe` lie at the top of the repository | somebody's program runs in the place of the real one, and can decide the result | Not run. Python takes modules from its own folders only (`-I`), and git comes from the folders in PATH |
+| An id says `::error file=README.md::` or `##[error]`, which are orders to GitHub's build machine | false marks, or marks that go missing | Written as text. And while Backstop runs, GitHub takes no orders at all |
+| An id holds `\|`, `<` or a link in Markdown | another table, or a link to somewhere, in the summary | Shown letter by letter |
+| The workflow uses `pull_request_target`, checks out another commit or has no history | the check looks at something else than the change | No answer, which is red. The reason says what to set |
+| An earlier change keeps the manifest out of git's archives (`export-ignore`), or the saved outcomes are not in git at all | the check compares nothing, and stays green | No answer, which is red |
+
+**What a stranger's code can do.** In a repository that only runs Backstop, nothing of theirs is run. In this repository the tests of a pull request run, and that is their code. It can make its own checks green. It can't change the repository, publish anything or read a key: the machine is thrown away afterwards, its token can only read, and it gets no secret.
+
 ### What is installed
 
 | What could happen | What stops it |
 |---|---|
-| a new version of a library brings somebody's code | `requirements.lock` names every package with its version and the fingerprints of its files. The build installs nothing else |
+| a new version of a library brings somebody's code | `requirements.lock` names every package with its version and the fingerprints of its files. The build installs nothing else. The GitHub Action installs the 16 packages that are needed to run, from `requirements-run.lock`, and never builds one |
 | a library starts to talk to the web | `tests/test_offline.py` runs the whole corpus while every connection fails, and names the libraries that a run may load |
 | a step of the build is replaced | every action is named by the fingerprint of a commit |
 | a pull request runs on the build server | the job can only read, gets no secret, and ends after ten minutes. `tests/test_ci.py` holds that |
@@ -95,7 +115,8 @@ An `.evtx` file is unpacked by compiled code that is not part of Backstop. 2,600
 | Events that are missing at the very end of a log that Windows still had open | Export logs with `wevtutil epl` |
 | A label that is wrong | Read the note, and open the log |
 | A name in encoded text, such as Base64, that `seed` can't find | Read every line of a case before you publish it |
-| A pull request that changes `.github` or the tests | Read that part of the diff first |
+| A pull request that changes `.github`, `action.yml`, `tools` or the tests. Whoever changes the workflow decides what is checked | Read that part of the diff first |
+| A rule that no case asks about | Nothing here notices when it breaks. Give every rule a case with the label `fire` |
 
 **Accepted.**
 

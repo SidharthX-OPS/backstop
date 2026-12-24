@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from backstop import __version__
-from backstop.corpus import as_labelled, diff_runs, measure, run_corpus
+from backstop.corpus import check_file, check_labels, check_questions, check_saved, measure, run_corpus
 from backstop.engine import asked_fields, count_matches, rule_fires
 from backstop.errors import BackstopError, DataLoadError
-from backstop.manifest import Case, load_manifest, load_outcomes, save_outcomes
-from backstop.readers import has_control, load_rule, read_events
+from backstop.manifest import load_manifest, load_outcomes, save_outcomes
+from backstop.readers import load_rule, read_events
+from backstop.report import Run, counted, junit, marks, ratio, shown, summary
 from backstop.seed import cut, pick, private_names
 
 log = logging.getLogger(__name__)  # its name is "backstop.cli"
@@ -36,14 +37,9 @@ def configure_logging(verbose: bool) -> None:
     logging.basicConfig(level=level, format="%(levelname)s %(name)s: %(message)s", stream=sys.stderr, force=True)
 
 
-def shown(text: str) -> str:
-    """Text for a terminal. Every control character is written out, as \\n for a line break and \\x1b for an escape.
-    So whatever a file or a name put into the text, it stays one line, and it gives the terminal no orders."""
-    return "".join(char.encode("unicode_escape").decode("ascii") if has_control(char) else char for char in text)
-
-
 def say(line: str) -> None:
-    """Print one line of an answer. Every line that a command prints goes through here."""
+    """Print one line of an answer. Every line that a command prints goes through here, and begins with a word or a
+    bracket of Backstop's own: GitHub obeys a line that begins with ::, and a file name could begin like that."""
     print(shown(line))
 
 
@@ -104,16 +100,16 @@ def cmd_count(args: argparse.Namespace) -> int:
     matched, total = count_matches(rule, read_events(args.log), remember if args.show else None)
     for line in matches:  # printed when the whole log was read, and not before
         say(line)
-    counted = f"rule '{rule.title}' matched {matched} of {total} events in {args.log}"
+    result = f"rule '{rule.title}' matched {matched} of {total} events in {args.log}"
     if args.max_alerts is None:  # no budget was given: this is a report, and not a check
-        say(f"COUNT: {counted}")
+        say(f"COUNT: {result}")
         return 0
     if total == 0:
         raise DataLoadError(f"{args.log} holds no event that the rule asks about: a budget needs something to check")
     if matched <= args.max_alerts:
-        say(f"WITHIN BUDGET: {counted} (budget {args.max_alerts})")
+        say(f"WITHIN BUDGET: {result} (budget {args.max_alerts})")
         return 0
-    say(f"OVER BUDGET: {counted} (budget {args.max_alerts})")
+    say(f"OVER BUDGET: {result} (budget {args.max_alerts})")
     return 1
 
 
@@ -122,79 +118,77 @@ def _add_corpus(sub: Any) -> None:
     p_corpus = sub.add_parser("corpus", help="does every rule of a corpus do what the labels say?")
     p_corpus.add_argument("manifest", help="path to the manifest of a corpus")
     saved = p_corpus.add_mutually_exclusive_group()  # one of the two, or neither
-    saved.add_argument("--against", metavar="FILE", help="compare with saved outcomes: exit code 1 after a step back")
+    saved.add_argument(
+        "--against",
+        metavar="FILE",
+        help="compare with saved outcomes: exit code 1 after a step back. If the whole corpus of that time lies around "
+        "FILE, its cases are compared as well",
+    )
     saved.add_argument("--save", metavar="FILE", help="save the outcomes of this run")
+    p_corpus.add_argument("--same-as", metavar="FILE", help="exit code 1 if FILE does not hold these very outcomes")
+    p_corpus.add_argument("--summary", metavar="FILE", help="add a summary to FILE, as Markdown")
+    p_corpus.add_argument("--junit", metavar="FILE", help="write the results to FILE, as JUnit XML")
+    p_corpus.add_argument("--marks", metavar="FILE", help="write to FILE what GitHub is to mark in a pull request")
     p_corpus.set_defaults(func=cmd_corpus)
 
 
 def cmd_corpus(args: argparse.Namespace) -> int:
-    cases = load_manifest(args.manifest)
-    # `is None`, and not `not`: with an empty name, as from an empty variable in a script, the check must not be skipped
-    saved = None if args.against is None else load_outcomes(args.against)
-    if args.save is not None and Path(args.save).exists():
-        load_outcomes(args.save)  # a file that is something else is refused, and not written over
-    results = run_corpus(cases)
-    failed = say_failures(cases, results)
-    say_numbers(cases, results, Path(args.manifest).parent)
-    if failed:
-        say(f"NOT AS LABELLED: {failed} of {len(cases)} cases did not do what their labels say")
-    else:
-        say(f"AS LABELLED: {len(cases)} of {len(cases)} cases did what their labels say")
-    back = say_changes(saved, results, args.against) if saved is not None else 0
+    manifest = Path(args.manifest)
+    # `is None`, and not `not`: with an empty name, as from an empty variable in a script, a check must not be skipped
+    earlier = manifest.parent if args.against is None else Path(args.against).parent
+    outcomes = manifest if args.same_as is None else Path(args.same_as)
+    try:
+        cases = load_manifest(manifest)
+        saved = None if args.against is None else load_outcomes(args.against)
+        then = earlier / manifest.name
+        past = load_manifest(then) if then.is_file() and not then.samefile(manifest) else None
+        committed = None if args.same_as is None else load_outcomes(args.same_as)
+        if args.save is not None and Path(args.save).exists():
+            load_outcomes(args.save)  # a file that is something else is refused, and not written over
+        results = run_corpus(cases)
+        checks = [check_labels(cases, results)]
+        if saved is not None:
+            checks.append(check_saved(saved, results))
+        if past is not None:
+            checks.append(check_questions(past, earlier, cases, manifest.parent))
+    except BackstopError as e:  # whoever reads a report has to learn it as well
+        write_reports(args, Run(manifest, earlier, outcomes, no_answer=str(e)))
+        raise
+
+    failed = bool(checks[0].findings)
+    if committed is not None and not failed:  # as long as a label does not hold, there is nothing to save
+        checks.append(check_file(committed, results, outcomes, manifest))
+    run = Run(manifest, earlier, outcomes, {case.id: case for case in cases}, results, saved or {}, checks)
+
+    for rule, found in run.by_rule().items():
+        numbers = measure(found)
+        counts = ", ".join(f"{outcome} {count}" for outcome, count in numbers["counts"].items())
+        ratios = f"precision {ratio(numbers['precision'])}, recall {ratio(numbers['recall'])}"
+        say(f"rule: {rule}, {counted(len(found))}, {counts}, {ratios}")
+    for check in checks:
+        for finding in check.findings:
+            say(f"{finding.kind}: {finding.case_id} {finding.text}")
+        say(check.verdict)
     if args.save is not None and failed:  # a state that is not as labelled is no state to remember
         say(f"not saved: the corpus is not as labelled, and {args.save} was not written")
     elif args.save is not None:
         save_outcomes(args.save, results)
         say(f"saved: the outcomes of {len(results)} cases, in {args.save}")
-    return 1 if failed or back else 0
+    write_reports(args, run)
+    return 1 if run.bad() else 0
 
 
-def say_failures(cases: list[Case], results: dict[str, str]) -> int:
-    """One line for every case that did not do what its label says. Returns how many there are."""
-    failed = [case for case in cases if not as_labelled(case.expect, results[case.id])]
-    for case in failed:
-        did = "fired" if results[case.id] in ("TP", "FP") else "did not fire"
-        hint = ". It catches this now: change the label to fire" if case.expect == "missed" else ""
-        say(f"{results[case.id]}  {case.id}: labelled {case.expect}, and the rule {did}{hint}")
-    return len(failed)
-
-
-def ratio(value: float | None) -> str:
-    """A ratio as text. n/a means that there is none, because nothing is below the line."""
-    return "n/a" if value is None else f"{value:.2f}"
-
-
-def say_numbers(cases: list[Case], results: dict[str, str], folder: Path) -> None:
-    """One line of numbers for every rule."""
-    for rule in sorted({case.rule for case in cases}):
-        own = [results[case.id] for case in cases if case.rule == rule]
-        numbers = measure(own)
-        counts = ", ".join(f"{name} {count}" for name, count in numbers["counts"].items())
-        ratios = f"precision {ratio(numbers['precision'])}, recall {ratio(numbers['recall'])}"
-        say(f"{rule.relative_to(folder).as_posix()}: {len(own)} cases, {counts}, {ratios}")
-
-
-def say_changes(saved: dict[str, str], results: dict[str, str], name: str) -> int:
-    """What changed since the outcomes were saved in the file `name`. Returns the number of steps back."""
-    changes = diff_runs(saved, results)
-    for kind, changed in changes.items():
-        for case_id, before, now in changed:
-            if kind == "gone":
-                say(f"gone: {case_id} was {before}")
-            elif kind == "new":
-                say(f"new: {case_id} is {now}")
-            elif kind == "relabelled":
-                claim = "the attack is in the log" if now in ("TP", "FN") else "the attack is not in the log"
-                say(f"relabelled: {case_id} was {before}, and is {now}. The label now says that {claim}")
-            else:
-                say(f"{kind}: {case_id} was {before}, and is {now}")
-    back = len(changes["worse"]) + len(changes["relabelled"]) + len(changes["gone"])
-    if any(changes.values()):
-        counted = ", ".join(f"{len(changed)} {kind}" for kind, changed in changes.items())
-        say(f"{'WORSE THAN SAVED' if back else 'CHANGED'}: {counted}, compared with {name}")
-    else:
-        say(f"UNCHANGED: every case has the outcome that is saved in {name}")
-    return back
+def write_reports(args: argparse.Namespace, run: Run) -> None:
+    """The reports that were asked for. A summary is added to its file, because GitHub hands every step of a job one to
+    add to. The other two are files of their own, and are written anew."""
+    for name, mode, report in ((args.summary, "a", summary), (args.junit, "w", junit), (args.marks, "w", marks)):
+        if name is None:
+            continue
+        try:
+            with Path(name).open(mode, encoding="utf-8", newline="\n") as f:
+                f.write(report(run))
+        except OSError as e:
+            raise DataLoadError(f"the report cannot be written to {name} ({e.strerror})") from e
 
 
 @register_subcommand
@@ -252,7 +246,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:  # somebody pressed Ctrl+C. Python ends with a code of its own for that
         raise
     except BaseException:  # a bug, here or in a library. Python would end with 1, and 1 means "no"
-        traceback.print_exc()
+        for line in traceback.format_exc().splitlines():
+            print(f"| {shown(line)}", file=sys.stderr)  # the message of an error can hold lines from a file
         print("internal error: backstop crashed, and the question was not answered", file=sys.stderr)
         return 2
 

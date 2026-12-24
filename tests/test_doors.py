@@ -30,8 +30,8 @@ def test_there_is_one_door_for_json():
 
 def test_every_line_of_an_answer_leaves_through_say():
     assert [name for name, text in SOURCE.items() if "print(" in text] == ["cli.py"]
-    printing = [line.strip() for line in SOURCE["cli.py"].splitlines() if "print(" in line]
-    assert len(printing) == 3 and printing[0] == "print(shown(line))"
+    printing = [line.split("  #")[0].strip() for line in SOURCE["cli.py"].splitlines() if "print(" in line]
+    assert len(printing) == 4 and printing[0] == "print(shown(line))"
     assert all(line.endswith("file=sys.stderr)") for line in printing[1:])
 
 

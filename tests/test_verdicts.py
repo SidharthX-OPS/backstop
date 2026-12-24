@@ -1,10 +1,12 @@
 """The judge: a label and what the rule did become an outcome, outcomes become numbers, and two runs become a list."""
 
+import os
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from backstop.corpus import as_labelled, classify, diff_runs, measure, run_case, run_corpus
+from backstop.corpus import as_labelled, check_questions, classify, diff_runs, measure, run_case, run_corpus
 from backstop.errors import DataLoadError, RuleLoadError
 from backstop.manifest import LABELS, OUTCOMES, Case
 
@@ -124,3 +126,61 @@ def test_every_case_that_changed_is_in_one_list_and_no_other_is(before, now):
 def test_a_label_alone_never_makes_a_rule_better(old, new, fired):
     """The rule does what it did before, and somebody changes the label. That is no improvement."""
     assert diff_runs({"case": classify(old, fired)}, {"case": classify(new, fired)})["better"] == []
+
+
+# ---- does a case still ask what it asked before? -------------------------------------------------------------------
+RULE = "title: T\n{}logsource: {{category: test}}\ndetection: {{s: {{Image: a.exe}}, condition: s}}\n"
+NUMBER = "id: 0ef56343-059e-4cb6-adc1-4c3c967c5e4{}\n"
+
+
+@pytest.fixture
+def ask(tmp_path):
+    """Compare two corpora of one case each: the name of its rule, the text of the rule, and the text of its log."""
+
+    def compare(before, now, gone=False):
+        corpora = []
+        for folder, (name, rule, log) in (("then", before), ("now", now)):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / name).write_text(rule, encoding="utf-8")
+            (tmp_path / folder / "log.jsonl").write_text(log, encoding="utf-8")
+            os.utime(tmp_path / folder / "log.jsonl", (1, 1))  # the same time, so that nothing but the content can tell
+            corpora.append([Case("one", tmp_path / folder / name, tmp_path / folder / "log.jsonl", "fire", "-")])
+        found = check_questions(corpora[0], tmp_path / "then", [] if gone else corpora[1], tmp_path / "now")
+        return [(one.kind, one.case_id, one.text, one.is_bad) for one in found.findings], found.verdict
+
+    return compare
+
+
+LOG = ("exchanged", "one", "has another log than before", True)
+OTHER_RULE = ("exchanged", "one", "asks another rule than before", True)
+SAME = ([], "SAME QUESTIONS: every case still asks the same rule about the same log")
+
+
+def test_a_rule_that_changed_is_still_the_same_question(ask):
+    assert ask(("a.yml", RULE.format(""), "{}"), ("a.yml", RULE.format(NUMBER.format(1)), "{}")) == SAME
+
+
+def test_a_log_that_changed_is_another_question(ask):
+    found, verdict = ask(("a.yml", RULE.format(""), '{"a": 1}'), ("a.yml", RULE.format(""), '{"a": 2}'))
+    assert found == [LOG]
+    assert verdict == "OTHER QUESTIONS: 1 of 1 cases no longer ask the same rule about the same log"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "same"),
+    [(NUMBER.format(1), NUMBER.format(1), True), (NUMBER.format(1), NUMBER.format(2), False), ("", "", False)],
+    ids=["the same id", "another id", "no id"],
+)
+def test_a_rule_under_another_name_is_the_same_rule_only_if_its_id_says_so(ask, old, new, same):
+    found, _ = ask(("a.yml", RULE.format(old), "{}"), ("b.yml", RULE.format(new), "{}"))
+    assert found == ([] if same else [OTHER_RULE])
+
+
+def test_a_case_with_another_rule_and_another_log_is_one_case(ask):
+    found, verdict = ask(("a.yml", RULE.format(""), "{}"), ("b.yml", RULE.format(""), "{ }"))
+    assert len(found) == 2 and "1 of 1 cases" in verdict
+
+
+def test_a_case_that_is_gone_asks_nothing(ask):
+    assert ask(("a.yml", RULE.format(""), "1"), ("a.yml", RULE.format(""), "2"), gone=True) == SAME
+

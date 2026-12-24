@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from backstop.cli import build_parser, main
+from backstop.readers import load_yaml
 
 ROOT = Path(__file__).parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -57,5 +58,23 @@ def test_every_command_and_option_that_is_named_exists(text):
 def test_the_table_of_the_corpus_says_what_the_run_says():
     rows = re.findall(r"^\| `(\w+)` \|.*?\| (\d) of (\d) \|.*\|$", CORPUS_README, re.M)
     printed = "\n".join(shown_after("backstop corpus corpus/manifest.yml"))
-    counted = re.findall(r"rules/(\w+)\.yml: \d+ cases, TP (\d), FN (\d)", printed)
+    counted = re.findall(r"rules/(\w+)\.yml, \d+ cases, TP (\d), FN (\d)", printed)
     assert sorted(rows) == sorted((name, tp, str(int(tp) + int(fn))) for name, tp, fn in counted)
+
+
+def test_the_workflow_in_the_readme_is_one_that_works():
+    [text] = re.findall(r"```yaml\n(.*?)```", README, re.DOTALL)
+    workflow = load_yaml(text)
+    assert workflow[True] == "pull_request"  # YAML reads the key `on` as the value true
+    assert workflow["permissions"] == {"contents": "read"}
+    [job] = workflow["jobs"].values()
+    [checkout, action] = job["steps"]
+    assert job["timeout-minutes"] == 10 and checkout["with"] == {"fetch-depth": 2}
+    inputs = load_yaml((ROOT / "action.yml").read_text(encoding="utf-8"))["inputs"]
+    assert action["uses"].startswith("SidharthX-OPS/backstop@") and action["with"].keys() <= inputs.keys()
+
+
+def test_the_action_installs_as_many_packages_as_the_threat_model_says():
+    names = re.findall(r"^[\w.-]+==", (ROOT / "requirements-run.lock").read_text(encoding="utf-8"), re.M)
+    model = (ROOT / "docs" / "THREAT-MODEL.md").read_text(encoding="utf-8")
+    assert f"installs the {len(names)} packages that are needed to run" in model
