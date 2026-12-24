@@ -15,7 +15,7 @@ MANIFEST = Path(__file__).parent.parent / "corpus" / "manifest.yml"
 
 # Every package that a run of the corpus may load. Many more are installed, and some of them can talk to the web.
 # setuptools is loaded by Python itself, in every environment that has it
-MAY_LOAD = {"backstop", "pysigma", "pyyaml", "google-re2", "evtx", "pyparsing", "typing-extensions", "setuptools"}
+MAY_LOAD = {"backstop-detect", "pysigma", "pyyaml", "google-re2", "evtx", "pyparsing", "typing-extensions", "setuptools"}
 LOADED = """
 import json, sys
 from importlib.metadata import packages_distributions
