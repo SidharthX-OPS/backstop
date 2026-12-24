@@ -64,7 +64,7 @@ def test_a_log_in_utf16_is_refused(tmp_path):
     [
         ('{"Image": "whoami.exe", "Image": "calc.exe"}', "the key 'Image' is written twice"),
         ('{"EventID": ' + "9" * 5000 + "}", "4300"),
-        ('{"a": ' + "[" * 100_000 + "]" * 100_000 + "}", "nested deeper than Python can follow"),
+        ('{"a": ' + "[" * 100_000 + "]" * 100_000 + "}", "nested more than 50 levels deep"),
     ],
     ids=["a key twice", "a number of 5,000 digits", "100,000 levels"],
 )

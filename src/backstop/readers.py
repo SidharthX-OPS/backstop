@@ -22,6 +22,7 @@ from backstop.limits import Limits
 log = logging.getLogger(__name__)  # its name is "backstop.readers"
 
 BOM = b"\xef\xbb\xbf"  # the mark that some Windows programs put in front of UTF-8 text
+TOO_DEEP = f"it is nested more than {Limits.max_depth} levels deep"
 
 
 def has_control(text: str) -> bool:
@@ -31,14 +32,23 @@ def has_control(text: str) -> bool:
 
 # ---- YAML and JSON -------------------------------------------------------------------------------------------------
 class Strict(yaml.SafeLoader):
-    """Reads YAML as safe_load does: a text can only become data. Two more things are refused: a key that is written
-    twice, where PyYAML alone would keep the last one, and an alias, where one part of the text stands for another."""
+    """Reads YAML as safe_load does: a text can only become data. Three more things are refused: a key that is written
+    twice, where PyYAML alone would keep the last one, an alias, where one part of the text stands for another, and a
+    text that is nested too deep."""
+
+    depth = 0  # how many lists and mappings are open
 
     def compose_node(self, parent: yaml.Node | None, index: yaml.Node | int | None) -> yaml.Node:
+        mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
         if self.check_event(yaml.AliasEvent):
-            mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
             raise yaml.constructor.ConstructorError(None, None, "an alias (*name) is not read", mark)
-        return super().compose_node(parent, index)
+        opens = self.check_event(yaml.CollectionStartEvent)
+        self.depth += opens
+        if self.depth > Limits.max_depth:
+            raise yaml.constructor.ConstructorError(None, None, TOO_DEEP, mark)
+        node = super().compose_node(parent, index)
+        self.depth -= opens
+        return node
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
         keys = [key.value for key, _ in node.value if isinstance(key, yaml.ScalarNode)]
@@ -51,10 +61,7 @@ class Strict(yaml.SafeLoader):
 
 def load_yaml(text: str) -> Any:
     """YAML text -> Python data. The one door for YAML."""
-    try:
-        return yaml.load(text, Loader=Strict)  # noqa: S506 - Strict is a SafeLoader that refuses more
-    except RecursionError as e:
-        raise yaml.YAMLError("the text is nested deeper than Python can follow") from e
+    return yaml.load(text, Loader=Strict)  # noqa: S506 - Strict is a SafeLoader that refuses more
 
 
 def yaml_reason(error: yaml.YAMLError) -> str:
@@ -74,12 +81,27 @@ def no_key_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return found
 
 
+def is_too_deep(text: str) -> bool:
+    """Does JSON text open more brackets inside each other than the limit allows?
+
+    Asked before the json module gets the text. How deep that module can follow depends on the version of Python and on
+    the computer: it was 993 levels on one, and more than 300,000 on another. An answer must not depend on that."""
+    if text.count("[") + text.count("{") <= Limits.max_depth:
+        return False  # nearly every line of a log ends here
+    outside = text.replace("\\\\", "").replace('\\"', "").split('"')[::2]  # every second piece is not inside a string
+    depth = 0
+    for char in "".join(outside):
+        depth += (char in "[{") - (char in "]}")
+        if depth > Limits.max_depth:
+            return True
+    return False
+
+
 def load_json(text: str) -> Any:
     """JSON text -> Python data. The one door for JSON. Every way in which it can fail is a ValueError."""
-    try:
-        return json.loads(text, object_pairs_hook=no_key_twice)
-    except RecursionError as e:
-        raise ValueError("it is nested deeper than Python can follow") from e
+    if is_too_deep(text):
+        raise ValueError(TOO_DEEP)
+    return json.loads(text, object_pairs_hook=no_key_twice)
 
 
 def whole_text(p: Path, limits: Limits) -> str:
