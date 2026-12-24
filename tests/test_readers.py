@@ -85,6 +85,12 @@ def test_a_line_that_is_nested_like_a_windows_event_becomes_flat(tmp_path):
     assert list(read_events(written(tmp_path, line))) == [wanted]
 
 
+def test_a_process_start_of_the_security_log_gets_the_names_of_sysmon_whoever_made_it_flat(tmp_path):
+    line = '{"EventID": 4688, "Channel": "security", "NewProcessName": "a.exe", "ParentProcessName": "b.exe"}\n'
+    [event] = read_events(written(tmp_path, line))
+    assert (event["Image"], event["ParentImage"]) == ("a.exe", "b.exe")
+
+
 @pytest.mark.parametrize("line", ['{"Event": {"Image": "a.exe"}}', '{"Event": {"System": {}, "EventData": {"a": {}}}}'])
 def test_a_line_that_only_looks_like_a_windows_event_is_refused(tmp_path, line):
     with pytest.raises(DataLoadError, match=":1 is not a flat event"):

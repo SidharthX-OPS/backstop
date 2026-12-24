@@ -56,8 +56,9 @@ CATEGORIES["ps_classic_start"] = {("windows powershell", 400)}
 CATEGORIES["ps_classic_provider_start"] = {("windows powershell", 600)}
 CATEGORIES["ps_classic_script"] = {("windows powershell", 800)}
 
-# Sysmon has one number for a key that was made and for one that was deleted. A second field tells them apart
-REGISTRY_TYPES = {"registry_add": {"createkey"}, "registry_delete": {"deletekey", "deletevalue"}}
+# Sysmon has one number for a registry key that was made and for one that was deleted. Its field EventType tells them
+# apart. category -> the types that speak against it. Any other type says nothing: some collectors write INFO in there
+OTHER_TYPES = {"registry_add": {"deletekey", "deletevalue"}, "registry_delete": {"createkey"}}
 
 # service -> the channels in which it writes
 SERVICES = {
@@ -139,8 +140,7 @@ def belongs(source: SigmaLogSource, event: dict[str, Any]) -> bool:
             "an event says what it is with an EventID that is a whole number, and a Channel that is text. "
             f"Found EventID {event['EventID']!r:.60} and Channel {channel!r:.60}"
         )
-    types = REGISTRY_TYPES.get(source.category or "")
-    if types and "EventType" in event and str(event["EventType"]).lower() not in types:
+    if str(event.get("EventType")).lower() in OTHER_TYPES.get(source.category or "", ()):
         return False
     if channel is None:  # a log that kept the number and dropped the channel
         return kinds is None or number in {known for _, known in kinds}

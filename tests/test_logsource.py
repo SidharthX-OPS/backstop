@@ -77,9 +77,10 @@ def test_a_rule_with_a_category_and_a_service_asks_for_both():
 def test_a_key_that_was_made_is_told_apart_from_one_that_was_deleted(category, wanted):
     source = SigmaLogSource(category=category, product="windows")
     event = {"EventID": 12, "Channel": SYSMON}
-    kinds = ["CreateKey", "DeleteKey", "DeleteValue", "SetValue"]
+    kinds = ["CreateKey", "DeleteKey", "DeleteValue"]
     assert [kind for kind in kinds if belongs(source, {**event, "EventType": kind})] == wanted
-    assert belongs(source, event) is True  # a log without this field: nobody can tell
+    for silent in ({}, {"EventType": None}, {"EventType": "INFO"}):  # nobody can tell. NXLog writes INFO over the type
+        assert belongs(source, {**event, **silent}) is True
     assert belongs(source, {**event, "EventID": 13, "EventType": wanted[0]}) is False
     assert belongs(SigmaLogSource(category="registry_event"), {**event, "EventType": "DeleteKey"}) is True
 

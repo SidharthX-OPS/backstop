@@ -21,7 +21,7 @@ from sigma.rule import SigmaRule
 
 from backstop.errors import DataLoadError, RuleLoadError
 from backstop.limits import Limits
-from backstop.normalize import from_windows
+from backstop.normalize import normalize_windows, with_sysmon_names
 from backstop.regex import POLICY
 
 log = logging.getLogger(__name__)  # its name is "backstop.readers"
@@ -163,11 +163,11 @@ def read_jsonl(p: Path, limits: Limits) -> Iterator[dict[str, Any]]:
             if not isinstance(event, dict):  # 5, "text", [1, 2] and null are valid JSON, and not events
                 raise DataLoadError(f"{p}:{lineno} is not a JSON object")
             if isinstance(event.get("Event"), dict) and "System" in event["Event"]:
-                event = from_windows(event["Event"])  # a Windows event that another tool wrote out, still nested
+                event = normalize_windows(event["Event"])  # a Windows event that another tool wrote out, still nested
             nested = [field for field, value in event.items() if isinstance(value, dict)]
             if nested:  # the fields that a rule asks for may lie in there, and silence would be a wrong answer
                 raise DataLoadError(f"{p}:{lineno} is not a flat event: the field {nested[0]!r} holds an object")
-            yield event
+            yield with_sysmon_names(event)
 
 
 def number_at(block: bytes, at: int, kind: str) -> int:
@@ -245,7 +245,7 @@ def read_evtx(p: Path, limits: Limits) -> Iterator[dict[str, Any]]:
         except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
             raise DataLoadError(f"{p}: the record after record {seen} cannot be read: {e}") from e
         seen += 1
-        yield from_windows(event)
+        yield with_sysmon_names(normalize_windows(event))
     if seen != promised:  # the library passes over what it cannot read, and says nothing
         raise DataLoadError(f"{p} cannot be read in full: it holds {promised} events, and {seen} could be read")
 

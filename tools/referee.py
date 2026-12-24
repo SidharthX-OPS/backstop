@@ -21,7 +21,7 @@ from sigma.matching.compiler import MatchCompiler
 
 from backstop.engine import count_matches
 from backstop.errors import BackstopError, UnsupportedRuleError
-from backstop.logsource import CATEGORIES, REGISTRY_TYPES, SERVICES, belongs
+from backstop.logsource import CATEGORIES, OTHER_TYPES, SERVICES, belongs
 from backstop.matcher import evaluate, normalize, parse_condition
 from backstop.readers import load_rule, load_yaml, read_events
 from backstop.regex import POLICY
@@ -47,8 +47,9 @@ def same_kinds(sigma: Path) -> int:
             categories.setdefault(entry["category"], set()).update(kinds)
             if "EventType" in when:
                 types.setdefault(entry["category"], set()).add(when["EventType"].lower())
+    others = {name: set().union(*types.values()) - own for name, own in types.items()}
     differ = 0
-    for mine, theirs in ((SERVICES, services), (CATEGORIES, categories), (REGISTRY_TYPES, types)):
+    for mine, theirs in ((SERVICES, services), (CATEGORIES, categories), (OTHER_TYPES, others)):
         for name in sorted(mine.keys() | theirs.keys()):
             if mine.get(name) != theirs.get(name):
                 differ += 1

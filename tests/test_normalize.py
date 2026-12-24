@@ -2,7 +2,7 @@
 
 import pytest
 
-from backstop.normalize import dig, event_id, from_windows, normalize_windows
+from backstop.normalize import dig, event_id, normalize_windows, with_sysmon_names
 
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
 
@@ -104,11 +104,13 @@ NEW_PROCESS = {
 
 
 def security(number, data):
-    return windows(number, data, channel="Security", provider="Microsoft-Windows-Security-Auditing")
+    """An event of the Security log, flat, before the names of Sysmon are added."""
+    channel, provider = "Security", "Microsoft-Windows-Security-Auditing"
+    return normalize_windows(windows(number, data, channel=channel, provider=provider))
 
 
 def test_event_4688_gets_the_names_of_sysmon_as_well():
-    flat = from_windows(security(4688, NEW_PROCESS))
+    flat = with_sysmon_names(security(4688, NEW_PROCESS))
     assert flat["Image"] == flat["NewProcessName"] == "C:\\Windows\\System32\\cmd.exe"
     assert flat["ParentImage"] == flat["ParentProcessName"] == "C:\\Windows\\explorer.exe"
     assert flat["LogonId"] == flat["SubjectLogonId"] == "0x53ca2"
@@ -117,17 +119,21 @@ def test_event_4688_gets_the_names_of_sysmon_as_well():
 
 def test_an_old_windows_writes_no_parent():
     old = {key: value for key, value in NEW_PROCESS.items() if key != "ParentProcessName"}
-    assert "ParentImage" not in from_windows(security(4688, old))
+    assert "ParentImage" not in with_sysmon_names(security(4688, old))
 
 
 @pytest.mark.parametrize(
     ("number", "has_image"), [(4688, True), ({"#text": 4688}, True), ("4688", True), (4624, False)]
 )
 def test_only_event_4688_gets_other_names(number, has_image):
-    flat = from_windows(security(number, NEW_PROCESS))
+    flat = with_sysmon_names(security(number, NEW_PROCESS))
     assert ("Image" in flat) is has_image and "NewProcessName" in flat
 
 
-def test_an_event_of_sysmon_passes_through_as_it_is():
-    event = windows(1, {"Image": "a.exe"})
-    assert from_windows(event) == normalize_windows(event)
+def test_a_name_that_the_event_has_already_is_not_replaced():
+    assert with_sysmon_names({"EventID": 4688, "NewProcessName": "a.exe", "Image": "b.exe"})["Image"] == "b.exe"
+
+
+@pytest.mark.parametrize("event", [{"EventID": 1, "Image": "a.exe"}, {"Image": "a.exe"}, {}])
+def test_every_other_event_passes_through_as_it_is(event):
+    assert with_sysmon_names(dict(event)) == event

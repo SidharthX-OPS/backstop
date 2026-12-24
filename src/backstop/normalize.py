@@ -57,11 +57,12 @@ def normalize_windows(event: Event) -> Event:
     return flat
 
 
-def from_windows(event: Event) -> Event:
-    """Any Windows event -> a flat event. A process start in the Security log gets the names of Sysmon as well."""
-    flat = normalize_windows(event)
-    if str(flat["EventID"]) == "4688":  # compared as text: some tools write the number as text
+def with_sysmon_names(flat: Event) -> Event:
+    """A process start that the Security log tells gets the names of Sysmon as well. Any other event stays as it is.
+
+    This is for every flat event, whoever made it flat: programs that collect logs keep the names of Windows."""
+    if str(flat.get("EventID")) == "4688":  # compared as text: some tools write the number as text
         for own, sigma in SECURITY_NAMES.items():
             if own in flat:
-                flat[sigma] = flat[own]
+                flat.setdefault(sigma, flat[own])
     return flat
