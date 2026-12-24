@@ -13,8 +13,8 @@ Tests for [Sigma](https://sigmahq.io) detection rules.
 | 3 | Windows `.evtx` logs | built |
 | 4 | The corpus: labelled cases from public recordings | built |
 | 5 | The threat model, and hostile files as tests | built |
-| 6 | Pull requests that turn red when a rule gets worse | next |
-| 7 | The first release | |
+| 6 | The gate: a pull request turns red when a rule gets worse | built |
+| 7 | The first release | next |
 
 ## What works today
 
@@ -54,11 +54,39 @@ The command prompt had written two blanks: `REG  ADD HKEY_LOCAL_MACHINE\SYSTEM\.
 
 [corpus/README.md](corpus/README.md) explains the labels, and how to add a case.
 
+## In a pull request
+
+Backstop is also a GitHub Action. With this file in `.github/workflows/`, every pull request is checked:
+
+```yaml
+name: detections
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  backstop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the change, and the state before it
+      - uses: SidharthX-OPS/backstop@main # a version, as soon as there is one
+        with:
+          manifest: corpus/manifest.yml # the saved outcomes lie next to it, in outcomes.json
+```
+
+When a rule gets worse, the check turns red, and GitHub marks the line of the rule that was changed. The page of the run says which cases went wrong, and shows the numbers of every rule.
+
+The pull request is compared with the corpus on its target branch, and not with what it says about itself. So nobody can hide a broken rule. Changing the label, removing the case, saving the new outcomes or changing the recording doesn't make the check green again. If a step back is right, merge it anyway: the red check shows that a person decided it.
+
+For other build servers, `backstop corpus` writes the same results as JUnit XML (`--junit FILE`) and as Markdown (`--summary FILE`).
+
 ## Two promises
 
 **Every answer is an exit code.** 0 is yes, 1 is no, and 2 is "no answer". A log that cannot be read in full is a 2 with a reason, never a quiet 1.
 
-**It only works on files.** Backstop replays logs that were recorded earlier. It runs no attack and opens no network connection. It writes one file, and only when you ask for it: the outcomes of a run (`--save`) or a new case (`seed`).
+**It only works on files.** Backstop replays logs that were recorded earlier. It runs no attack and opens no network connection. It writes only the files that you ask for: the outcomes of a run (`--save`), a report, or a new case (`seed`).
 
 ## Which logs it takes
 
@@ -87,7 +115,7 @@ Every change is also checked against the matcher that pySigma brings, on thousan
 
 ## When a file is hostile
 
-Rules and logs come from strangers. More than 40 hostile files are part of the tests: rules that try to run code, logs with a part cut out, texts that forge a line of the answer. Each is refused with exit code 2 and one line that says why. Regular expressions run on [RE2](https://github.com/google/re2), which needs time in proportion to the text, whatever the pattern says.
+Rules and logs come from strangers. More than 40 hostile files are part of the tests: rules that try to run code, logs with a part cut out, texts that forge a line of the answer. Each is refused with exit code 2 and one line that says why. In a pull request, nothing that it brings along is run, and no name in it can give GitHub an order. Regular expressions run on [RE2](https://github.com/google/re2), which needs time in proportion to the text, whatever the pattern says.
 
 [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) lists what was tried, what stops it, and what is left.
 

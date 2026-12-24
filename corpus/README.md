@@ -44,17 +44,22 @@ Precision is TP / (TP + FP): when the rule fires, how often is it an attack? Rec
 | `worse` | the rule was right about this log, and now it is wrong | yes |
 | `relabelled` | the label now says the opposite about the log. The rule did the same as before, or not: look at it | yes |
 | `gone` | a case that was saved is not in the corpus any more | yes |
+| `exchanged` | the case asks about another log than before, or asks another rule | yes |
 | `better` | the rule was wrong about this log, and now it is right | no |
 | `new` | a case that was not saved | no |
 
+`exchanged` can only be noticed when the corpus of that time lies around the saved outcomes. In a pull request it does: the GitHub Action takes the corpus of the target branch out of git.
+
 A step back is exit code 1. It can still be right, for example when a wrong label is corrected. Then save the outcomes in the same change and say why.
+
+`--same-as FILE` asks something else: does FILE hold the outcomes of this very run? In a pull request, the answer has to be yes. Otherwise the next comparison would start from a state that never was.
 
 ## Add a case
 
 1. Find the events in your recording: `backstop count rule.yml recording.evtx --show` prints the number of every match.
 2. Cut them out: `backstop seed recording.evtx 17 18 corpus/logs/new-case.jsonl`. It keeps the fields that rules about processes need, and replaces the names of your PC and your user. `--also TargetObject` keeps one field more. Read what it prints before you publish it.
 3. Add the case to `manifest.yml`. Write the label and the note first, and run it afterwards.
-4. `backstop corpus corpus/manifest.yml --against corpus/outcomes.json` shows what changed. When you agree, run it with `--save corpus/outcomes.json`.
+4. `backstop corpus corpus/manifest.yml --against corpus/outcomes.json` shows what changed. When you agree, run it with `--save corpus/outcomes.json`, and commit both files.
 
 If the log comes from a public recording, it belongs in `sources.yml` as well.
 

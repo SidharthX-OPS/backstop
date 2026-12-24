@@ -9,9 +9,6 @@ inputs:
   manifest:
     description: The manifest of the corpus. The saved outcomes lie next to it, in outcomes.json
     default: corpus/manifest.yml
-  junit:
-    description: A file for the results as JUnit XML. Without a name, none is written
-    default: ""
 
 runs:
   using: composite
@@ -39,5 +36,4 @@ runs:
         PYTHON: ${{ steps.python.outputs.python-path }}
         BACKSTOP_PACKAGES: ${{ runner.temp }}/backstop
         MANIFEST: ${{ inputs.manifest }}
-        JUNIT: ${{ inputs.junit }}
-      run: '"$PYTHON" -I "$GITHUB_ACTION_PATH/tools/gate.py" "$MANIFEST" "$JUNIT"'
+      run: '"$PYTHON" -I "$GITHUB_ACTION_PATH/tools/gate.py" "$MANIFEST"'

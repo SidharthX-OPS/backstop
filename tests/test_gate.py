@@ -100,6 +100,17 @@ def test_a_pull_request_cannot_vouch_for_itself(repository):
     assert (code, names["file"], text) == (1, "corpus/whoami.yml", "typed was TP, and is FN")
 
 
+def test_a_recording_that_was_changed_until_the_broken_rule_fires_does_not_help(repository):
+    corpus = repository / "corpus"
+    edit(corpus / "whoami.yml", "'whoami'", "'who am i'")
+    edit(corpus / "typed.jsonl", "whoami", "who am i")  # "fix the failing test"
+    code, out, [(_, names, text)], _ = gate(repository, merge(repository))
+    assert "AS LABELLED: 2 of 2" in out and "UNCHANGED" in out and "SAVED: corpus/outcomes.json" in out
+    assert (code, text) == (1, "typed has another log than before")
+    assert (names["file"], names["line"]) == ("corpus/typed.jsonl", "1")
+    assert "OTHER QUESTIONS: 1 of 2 cases no longer ask the same rule about the same log" in out
+
+
 def test_the_target_has_moved_on_and_only_the_change_counts(repository):
     git(repository, "checkout", "-q", "main")
     corpus = repository / "corpus"
@@ -156,12 +167,9 @@ def test_the_corpus_can_lie_at_the_top_of_the_repository(repository):
     assert (code, names["file"]) == (1, "whoami.yml")
 
 
-def test_junit_is_written_if_it_has_a_name(repository):
-    sha = merge(repository)
-    assert gate(repository, sha, words=("corpus/manifest.yml", ""))[0] == 0
-    assert git(repository, "status", "--short") == ""
-    assert gate(repository, sha, words=("corpus/manifest.yml", "results.xml"))[0] == 0
-    assert "<testsuites>" in (repository / "results.xml").read_text(encoding="utf-8")
+def test_the_gate_leaves_no_file_behind(repository):
+    assert gate(repository, merge(repository))[0] == 0
+    assert git(repository, "status", "--short", "--ignored") == ""
 
 
 # ---- no answer -----------------------------------------------------------------------------------------------------
@@ -212,6 +220,11 @@ def test_what_backstop_cannot_read_is_2_with_the_reason_in_the_pull_request(repo
     lines = answer[1].splitlines()  # the error itself stands where GitHub takes no orders
     word = lines[0].removeprefix("::stop-commands::")
     assert lines[1].startswith("error: ") and reason in lines[1] and lines.index(f"::{word}::") > 1
+
+
+def test_a_manifest_with_a_new_name_is_2_because_its_old_cases_cannot_be_compared(repository):
+    git(repository, "mv", "corpus/manifest.yml", "corpus/cases.yml")
+    assert "Compare them yourself" in refused(gate(repository, merge(repository), words=("corpus/cases.yml",)))
 
 
 def test_outside_of_a_repository_it_is_2(tmp_path, repository):

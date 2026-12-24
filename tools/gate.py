@@ -1,7 +1,7 @@
 """What the GitHub Action runs. It asks git for the corpus as it was before the change, lets Backstop compare, and hands
 GitHub the places to mark.
 
-usage, in action.yml: python -I tools/gate.py MANIFEST [FILE FOR JUNIT]
+usage, in action.yml: python -I tools/gate.py MANIFEST
 
 The folder that it runs in holds the files of a pull request, and those may come from a stranger. They are read, and
 nothing in there is ever run: no module, and no program.
@@ -46,7 +46,7 @@ def git(*words: str) -> bytes:
     return done.stdout
 
 
-def before(outcomes: Path, folder: Path) -> Path | None:
+def before(manifest: Path, outcomes: Path, folder: Path) -> Path | None:
     """The saved outcomes as they were before this change, with the corpus around them. None if there were none.
 
     GitHub checks out a commit that merges the pull request into its target, and the first parent of that commit is the
@@ -58,12 +58,14 @@ def before(outcomes: Path, folder: Path) -> Path | None:
         raise NoAnswer("the state before the change is not here. Give actions/checkout the setting `fetch-depth: 2`")
     if not git("ls-tree", "--name-only", "HEAD^1", "--", outcomes.as_posix()):
         return None
+    if not git("ls-tree", "--name-only", "HEAD^1", "--", manifest.as_posix()):
+        raise NoAnswer(f"{manifest.as_posix()} was not there before, and saved outcomes were. Compare them yourself")
     with tarfile.open(fileobj=io.BytesIO(git("archive", "HEAD^1", "--", outcomes.parent.as_posix()))) as files:
         files.extractall(folder, filter="data")
     return folder / outcomes
 
 
-def check(manifest: Path, junit: str, folder: Path) -> int:
+def check(manifest: Path, folder: Path) -> int:
     """Run Backstop on the corpus, and print what GitHub is to mark. Returns the exit code of Backstop."""
     outcomes, marks = manifest.parent / "outcomes.json", folder / "marks"
     words = ["corpus", str(manifest), "--same-as", str(outcomes), "--marks", str(marks)]
@@ -74,7 +76,7 @@ def check(manifest: Path, junit: str, folder: Path) -> int:
         how = f"backstop corpus {manifest.as_posix()} --save {outcomes.as_posix()}"
         raise NoAnswer(f"there is no {outcomes.as_posix()}. Save the outcomes and commit them: {how}")
     if event in ("pull_request", "merge_group"):
-        saved = before(outcomes, folder / "before")
+        saved = before(manifest, outcomes, folder / "before")
         if saved is None:
             text = f"{outcomes.as_posix()} is new, so there is nothing to compare this change with"
             print(f"::notice title=Backstop::{in_order(text)}")
@@ -82,8 +84,6 @@ def check(manifest: Path, junit: str, folder: Path) -> int:
             words += ["--against", str(saved)]
     if "GITHUB_STEP_SUMMARY" in os.environ:
         words += ["--summary", os.environ["GITHUB_STEP_SUMMARY"]]
-    if junit:
-        words += ["--junit", junit]
     # GitHub takes orders from what a program prints, and Backstop prints names that strangers chose. From here on it
     # takes none, until a word comes back that nobody can guess
     word = secrets.token_hex(16)
@@ -103,7 +103,7 @@ def main() -> int:
     os.dup2(sys.stdout.fileno(), sys.stderr.fileno())  # one stream, so that no error arrives after the word
     try:
         with tempfile.TemporaryDirectory() as folder:
-            return check(Path(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "", Path(folder))
+            return check(Path(sys.argv[1]), Path(folder))
     except NoAnswer as e:
         print(mark("Backstop has no answer", [str(e)]), end="")
         return 2

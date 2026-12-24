@@ -11,7 +11,7 @@ from itertools import takewhile
 from pathlib import Path
 from xml.etree import ElementTree  # only to write. Reading XML from a stranger would need more care
 
-from backstop.corpus import RIGHT, Check, Finding, measure
+from backstop.corpus import Check, Finding, measure
 from backstop.errors import BackstopError
 from backstop.limits import Limits
 from backstop.manifest import OUTCOMES, Case
@@ -186,12 +186,15 @@ def place(run: Run, case_id: str, kinds: set[str]) -> tuple[Path, int]:
         return run.outcomes, 1
     if case_id not in run.cases:  # where the manifest lost it
         return run.manifest, changed_line(run.manifest, run.earlier / run.manifest.name) or 1
-    case = run.cases[case_id]
-    if "relabelled" not in kinds and run.results[case_id] not in RIGHT:
-        line = changed_line(case.rule, run.earlier / run.rule_name(case))
-        if line is not None:
-            return case.rule, line
-    return run.manifest, line_of_case(run.manifest, case_id)  # the label has to change, or the rule did not
+    suspect = None
+    if "exchanged" in kinds:
+        suspect = run.cases[case_id].log
+    elif kinds & {"worse", "FN", "FP"} and "relabelled" not in kinds:
+        suspect = run.cases[case_id].rule
+    line = changed_line(suspect, run.earlier / suspect.relative_to(run.manifest.parent)) if suspect else None
+    if suspect and line:
+        return suspect, line
+    return run.manifest, line_of_case(run.manifest, case_id)  # nothing but the case can have changed
 
 
 def mark(title: str, texts: list[str], where: str = "") -> str:

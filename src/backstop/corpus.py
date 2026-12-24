@@ -9,6 +9,7 @@ A label says what is in the log, and what the rule should do about it:
     silent    no                          stay silent        FP          TN
 """
 
+import filecmp
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -96,7 +97,7 @@ def diff_runs(before: dict[str, str], now: dict[str, str]) -> dict[str, list[tup
 class Finding:
     """One thing to say about one case. The text is a sentence without its beginning, which is the name of the case."""
 
-    kind: str  # the outcome of a case that is not as labelled, "unsaved", or the name of a list of diff_runs
+    kind: str  # the outcome of a case that is not as labelled, a list of diff_runs, "exchanged" or "unsaved"
     case_id: str
     text: str
 
@@ -141,6 +142,28 @@ def check_saved(saved: dict[str, str], results: dict[str, str]) -> Check:
         return Check(found, "UNCHANGED: every case has its saved outcome")
     counts = ", ".join(f"{len(changed)} {kind}" for kind, changed in changes.items())
     return Check(found, f"{'WORSE THAN SAVED' if any(one.is_bad for one in found) else 'CHANGED'}: {counts}")
+
+
+def check_questions(before: list[Case], then: Path, cases: list[Case], now: Path) -> Check:
+    """Does every case still ask the same rule about the same log? `then` and `now` are the folders of the two corpora.
+
+    Without this question, a rule could break and nobody would notice: change its log until the rule fires again, or let
+    the case ask a rule that does fire, and the outcome stays what it was."""
+    found, same = [], {case.id: case for case in cases}
+    for was in before:
+        case = same.get(was.id)
+        if case is None:
+            continue  # the saved outcomes tell that it is gone
+        if not filecmp.cmp(was.log, case.log, shallow=False):
+            found.append(Finding("exchanged", case.id, "has another log than before"))
+        if was.rule.relative_to(then) != case.rule.relative_to(now):
+            old, new = load_rule(was.rule).id, load_rule(case.rule).id
+            if old is None or old != new:  # with the same id, the file of the rule only has a new name
+                found.append(Finding("exchanged", case.id, "asks another rule than before"))
+    if found:
+        count = f"{len({one.case_id for one in found})} of {len(cases)} cases"
+        return Check(found, f"OTHER QUESTIONS: {count} no longer ask the same rule about the same log")
+    return Check(found, "SAME QUESTIONS: every case still asks the same rule about the same log")
 
 
 def check_file(committed: dict[str, str], results: dict[str, str], outcomes: Path, manifest: Path) -> Check:

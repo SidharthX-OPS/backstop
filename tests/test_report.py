@@ -228,7 +228,7 @@ def test_a_label_that_was_bent_to_fit_a_broken_rule_does_not_hide_it(corpus):
 
 
 def test_what_has_to_change_in_the_manifest_is_marked_there(corpus):
-    edit(corpus / "renamed.jsonl", "wentworth", "whoami")  # the rule catches it now
+    edit(corpus / "whoami.yml", "'whoami'", "'/all'")  # the rule catches the renamed one now, too
     code, _, _, orders = run()
     [(file, line, text)] = places(orders)
     assert (code, file, line) == (1, "now/manifest.yml", LINE["renamed"])
@@ -260,9 +260,24 @@ def test_a_case_that_is_gone_is_marked_at_the_top_if_nobody_knows_where_it_was(c
 
 
 def test_without_a_change_in_the_rule_the_mark_is_at_the_case(corpus):
-    edit(corpus / "typed.jsonl", "whoami", "wentworth")  # another log, and the same rule
-    [(file, line, _)] = places(run()[3])
-    assert (file, line) == ("now/manifest.yml", LINE["typed"])
+    save_outcomes("before/outcomes.json", {"typed": "TP", "renamed": "TP", "quiet": "TN"})  # as after a new Backstop
+    assert places(run()[3]) == [("now/manifest.yml", LINE["renamed"], "renamed was TP, and is FN")]
+
+
+def test_a_recording_that_was_changed_is_marked_where_it_was_changed(corpus):
+    with (corpus / "typed.jsonl").open("a", encoding="utf-8") as f:
+        f.write('{"CommandLine": "one more"}\n')
+    code, page, _, orders = run()
+    assert (code, places(orders)) == (1, [("now/typed.jsonl", 2, "typed has another log than before")])
+    assert "OTHER QUESTIONS&#58; 1 of 3 cases no longer ask the same rule about the same log" in page
+
+
+def test_a_case_that_got_another_recording_is_marked_at_the_case(corpus):
+    edit(corpus / "manifest.yml", "typed.jsonl", "other.jsonl")
+    (corpus / "typed.jsonl").rename(corpus / "other.jsonl")
+    assert (run()[0], run()[3]) == (0, "")  # the same recording under another name
+    (corpus / "other.jsonl").write_text('{"CommandLine": "whoami"}\n', encoding="utf-8")
+    assert places(run()[3]) == [("now/manifest.yml", LINE["typed"], "typed has another log than before")]
 
 
 def test_outcomes_that_were_not_saved_are_marked_in_their_file(corpus, capsys):
@@ -289,7 +304,7 @@ def test_as_long_as_a_label_does_not_hold_there_is_nothing_to_save(corpus, capsy
 
 
 def test_a_change_for_the_better_that_was_saved_is_fine(corpus, capsys):
-    edit(corpus / "renamed.jsonl", "wentworth", "whoami")
+    edit(corpus / "whoami.yml", "'whoami'", "'/all'")
     edit(corpus / "manifest.yml", "expect: missed", "expect: fire")
     save_outcomes(corpus / "outcomes.json", {"typed": "TP", "renamed": "TP", "quiet": "TN"})
     code, page, _, orders = run("--against", "before/outcomes.json", "--same-as", "now/outcomes.json")

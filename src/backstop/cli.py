@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from backstop import __version__
-from backstop.corpus import check_file, check_labels, check_saved, measure, run_corpus
+from backstop.corpus import check_file, check_labels, check_questions, check_saved, measure, run_corpus
 from backstop.engine import asked_fields, count_matches, rule_fires
 from backstop.errors import BackstopError, DataLoadError
 from backstop.manifest import load_manifest, load_outcomes, save_outcomes
@@ -118,7 +118,12 @@ def _add_corpus(sub: Any) -> None:
     p_corpus = sub.add_parser("corpus", help="does every rule of a corpus do what the labels say?")
     p_corpus.add_argument("manifest", help="path to the manifest of a corpus")
     saved = p_corpus.add_mutually_exclusive_group()  # one of the two, or neither
-    saved.add_argument("--against", metavar="FILE", help="compare with saved outcomes: exit code 1 after a step back")
+    saved.add_argument(
+        "--against",
+        metavar="FILE",
+        help="compare with saved outcomes: exit code 1 after a step back. If the whole corpus of that time lies around "
+        "FILE, its cases are compared as well",
+    )
     saved.add_argument("--save", metavar="FILE", help="save the outcomes of this run")
     p_corpus.add_argument("--same-as", metavar="FILE", help="exit code 1 if FILE does not hold these very outcomes")
     p_corpus.add_argument("--summary", metavar="FILE", help="add a summary to FILE, as Markdown")
@@ -135,18 +140,22 @@ def cmd_corpus(args: argparse.Namespace) -> int:
     try:
         cases = load_manifest(manifest)
         saved = None if args.against is None else load_outcomes(args.against)
+        then = earlier / manifest.name
+        past = load_manifest(then) if then.is_file() and not then.samefile(manifest) else None
         committed = None if args.same_as is None else load_outcomes(args.same_as)
         if args.save is not None and Path(args.save).exists():
             load_outcomes(args.save)  # a file that is something else is refused, and not written over
         results = run_corpus(cases)
+        checks = [check_labels(cases, results)]
+        if saved is not None:
+            checks.append(check_saved(saved, results))
+        if past is not None:
+            checks.append(check_questions(past, earlier, cases, manifest.parent))
     except BackstopError as e:  # whoever reads a report has to learn it as well
         write_reports(args, Run(manifest, earlier, outcomes, no_answer=str(e)))
         raise
 
-    checks = [check_labels(cases, results)]
     failed = bool(checks[0].findings)
-    if saved is not None:
-        checks.append(check_saved(saved, results))
     if committed is not None and not failed:  # as long as a label does not hold, there is nothing to save
         checks.append(check_file(committed, results, outcomes, manifest))
     run = Run(manifest, earlier, outcomes, {case.id: case for case in cases}, results, saved or {}, checks)
