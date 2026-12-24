@@ -67,3 +67,18 @@ jobs:
       # Every log of the corpus is cut out of its public recording again, and has to be the same, byte for byte.
       - run: mkdir downloads
       - run: python tools/recut.py downloads
+
+  corpus:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the change, and the state before it
+      # The action of this repository, on its own corpus: a rule that gets worse turns the pull request red.
+      - uses: ./

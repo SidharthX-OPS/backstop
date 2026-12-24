@@ -57,5 +57,5 @@ def test_every_command_and_option_that_is_named_exists(text):
 def test_the_table_of_the_corpus_says_what_the_run_says():
     rows = re.findall(r"^\| `(\w+)` \|.*?\| (\d) of (\d) \|.*\|$", CORPUS_README, re.M)
     printed = "\n".join(shown_after("backstop corpus corpus/manifest.yml"))
-    counted = re.findall(r"rules/(\w+)\.yml: \d+ cases, TP (\d), FN (\d)", printed)
+    counted = re.findall(r"rules/(\w+)\.yml, \d+ cases, TP (\d), FN (\d)", printed)
     assert sorted(rows) == sorted((name, tp, str(int(tp) + int(fn))) for name, tp, fn in counted)

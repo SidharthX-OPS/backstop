@@ -1,0 +1,43 @@
+name: Backstop
+description: Runs Sigma rules on recorded logs, and fails a pull request in which a rule gets worse
+
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  manifest:
+    description: The manifest of the corpus. The saved outcomes lie next to it, in outcomes.json
+    default: corpus/manifest.yml
+  junit:
+    description: A file for the results as JUnit XML. Without a name, none is written
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - id: python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: "3.14"
+        update-environment: false # the rest of the job keeps the Python that it had
+
+    # -I: Python takes modules from its own folders only. Without it, a file json.py in a pull request would run in the
+    # place of Python's own.
+    - name: Install what Backstop needs, if the fingerprints fit
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        PACKAGES: ${{ runner.temp }}/backstop
+      run: >-
+        "$PYTHON" -I -m pip install --quiet --disable-pip-version-check --only-binary :all:
+        --require-hashes -r "$GITHUB_ACTION_PATH/requirements-run.lock" --target "$PACKAGES"
+
+    - name: Run the corpus
+      shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        BACKSTOP_PACKAGES: ${{ runner.temp }}/backstop
+        MANIFEST: ${{ inputs.manifest }}
+        JUNIT: ${{ inputs.junit }}
+      run: '"$PYTHON" -I "$GITHUB_ACTION_PATH/tools/gate.py" "$MANIFEST" "$JUNIT"'

@@ -32,10 +32,10 @@ This repository has one: 28 cases for four rules, cut from public recordings. Re
 
 ```
 $ backstop corpus corpus/manifest.yml
-rules/account_created.yml: 5 cases, TP 2, FN 0, FP 0, TN 3, precision 1.00, recall 1.00
-rules/minint_command_line.yml: 8 cases, TP 2, FN 4, FP 0, TN 2, precision 1.00, recall 0.33
-rules/minint_registry.yml: 7 cases, TP 6, FN 0, FP 0, TN 1, precision 1.00, recall 1.00
-rules/registry_hive_saved.yml: 8 cases, TP 4, FN 1, FP 0, TN 3, precision 1.00, recall 0.80
+rule: rules/account_created.yml, 5 cases, TP 2, FN 0, FP 0, TN 3, precision 1.00, recall 1.00
+rule: rules/minint_command_line.yml, 8 cases, TP 2, FN 4, FP 0, TN 2, precision 1.00, recall 0.33
+rule: rules/minint_registry.yml, 7 cases, TP 6, FN 0, FP 0, TN 1, precision 1.00, recall 1.00
+rule: rules/registry_hive_saved.yml, 8 cases, TP 4, FN 1, FP 0, TN 3, precision 1.00, recall 0.80
 AS LABELLED: 28 of 28 cases did what their labels say
 ```
 
@@ -47,7 +47,7 @@ Now somebody changes `' add '` in the first rule to `'reg add'`, because it read
 $ backstop corpus corpus/manifest.yml --against corpus/outcomes.json
 worse: minint_command_line/cmd was TP, and is FN
 worse: minint_command_line/cmd-controlset001 was TP, and is FN
-WORSE THAN SAVED: 2 worse, 0 relabelled, 0 gone, 0 better, 0 new, compared with corpus/outcomes.json
+WORSE THAN SAVED: 2 worse, 0 relabelled, 0 gone, 0 better, 0 new
 ```
 
 The command prompt had written two blanks: `REG  ADD HKEY_LOCAL_MACHINE\SYSTEM\...`. The rule still looks right, and it catches nothing. That is what Backstop is for. (Only the lines about the change are shown.)
