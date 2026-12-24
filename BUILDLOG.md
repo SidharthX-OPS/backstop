@@ -1,6 +1,6 @@
 # Backstop build log
 
-**Next step:** the release. Only Sidharth can make the account on PyPI and pass the questions. `docs/RELEASE.md` lists what to do once. When he says "tag it", merge pull request 9, which switches everything to 0.1.0, and push the tag.
+**Next step:** the release. Only Sidharth can make the account on PyPI and pass the questions. `docs/RELEASE.md` says what to do on PyPI. The settings on GitHub are made. When he says "tag it", merge pull request 9, which switches everything to 0.1.0, and push the tag.
 
 ## Now
 All seven stages are built, reviewed and merged. Nothing is released: v0.1.0 is not tagged before Sidharth has passed the questions and says so.
@@ -58,3 +58,5 @@ All seven stages are built, reviewed and merged. Nothing is released: v0.1.0 is 
 2026-12-24  Changed for the release: until the package is on PyPI, the README installs it from GitHub. The name `backstop-detect` belongs to nobody yet, and a README that sends people there would be a gift to whoever takes it first. A test holds this: the README may only name a version that the changelog calls released.
 2026-12-24  Everything is merged, stage by stage, and `main` is green. Pull request 9 waits for the day of the release.
 2026-12-24  Found after the merge: "a person has to approve the release" was only true if Sidharth sets the environment up first. GitHub makes a missing one by itself, without a reviewer, and the first tag would have been published at once. Now the workflow looks for the reviewer, and publishes nothing if there is none.
+2026-12-24  The settings on GitHub are made, in Sidharth's browser and with his sign-in: he has to approve every release, only a tag that begins with `v` can start one, and a hole can be reported in private. The new check of the release was run on GitHub's real answer, and finds him.
+2026-12-24  The summary of a run was the last page that I had not seen, because GitHub shows it only to people who are signed in. It looks as planned, on the red run of pull request 7.
