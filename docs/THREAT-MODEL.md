@@ -86,6 +86,7 @@ The GitHub Action runs `tools/gate.py`. The one who opens the pull request may b
 | An id says `::error file=README.md::` or `##[error]`, which are orders to GitHub's build machine | false marks, or marks that go missing | Written as text. And while Backstop runs, GitHub takes no orders at all |
 | An id holds `\|`, `<` or a link in Markdown | another table, or a link to somewhere, in the summary | Shown letter by letter |
 | The workflow uses `pull_request_target`, checks out another commit or has no history | the check looks at something else than the change | No answer, which is red. The reason says what to set |
+| An earlier change keeps the manifest out of git's archives (`export-ignore`), or the saved outcomes are not in git at all | the check compares nothing, and stays green | No answer, which is red |
 
 **What a stranger's code can do.** In a repository that only runs Backstop, nothing of theirs is run. In this repository the tests of a pull request run, and that is their code. It can make its own checks green. It can't change the repository, publish anything or read a key: the machine is thrown away afterwards, its token can only read, and it gets no secret.
 

@@ -46,6 +46,11 @@ def git(*words: str) -> bytes:
     return done.stdout
 
 
+def holds(commit: str, file: Path) -> bool:
+    """Is this file part of a commit?"""
+    return git("ls-tree", "--name-only", commit, "--", file.as_posix()) != b""
+
+
 def before(manifest: Path, outcomes: Path, folder: Path) -> Path | None:
     """The saved outcomes as they were before this change, with the corpus around them. None if there were none.
 
@@ -56,12 +61,21 @@ def before(manifest: Path, outcomes: Path, folder: Path) -> Path | None:
         raise NoAnswer("this is not the commit that GitHub made to test the change. Take `ref` out of actions/checkout")
     if not git("rev-list", "--first-parent", "--max-count=1", "--skip=1", "HEAD"):
         raise NoAnswer("the state before the change is not here. Give actions/checkout the setting `fetch-depth: 2`")
-    if not git("ls-tree", "--name-only", "HEAD^1", "--", outcomes.as_posix()):
+    if not holds("HEAD", outcomes):  # git ignores it, or it belongs to another repository inside this one
+        raise NoAnswer(f"{outcomes.as_posix()} is not in the repository, so nobody can tell what it was before")
+    if not holds("HEAD^1", outcomes):
         return None
-    if not git("ls-tree", "--name-only", "HEAD^1", "--", manifest.as_posix()):
+    if not holds("HEAD^1", manifest):
         raise NoAnswer(f"{manifest.as_posix()} was not there before, and saved outcomes were. Compare them yourself")
     with tarfile.open(fileobj=io.BytesIO(git("archive", "HEAD^1", "--", outcomes.parent.as_posix()))) as files:
-        files.extractall(folder, filter="data")
+        try:
+            files.extractall(folder, filter="data")
+        except (tarfile.TarError, OSError) as e:  # such as a link that leads out of the corpus
+            raise NoAnswer(f"the corpus before the change cannot be unpacked: {e}") from e
+    for file in (outcomes, manifest):
+        if not (folder / file).is_file():
+            why = "Look for export-ignore in .gitattributes"
+            raise NoAnswer(f"git leaves {file.as_posix()} out of an archive. {why}")
     return folder / outcomes
 
 

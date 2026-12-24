@@ -19,11 +19,12 @@
 
 ## Every time
 
-1. Three places name the version: `src/backstop/__init__.py`, the top of `CHANGELOG.md`, and the example in `README.md`. A test fails if they disagree.
+1. Three places name the version. Take `.dev0` out of `src/backstop/__init__.py` and "(not released yet)" out of the top of `CHANGELOG.md`. Then write the version into the example in `README.md`. A test fails if they disagree. For the first release, the README also changes from the address on GitHub to `backstop-detect`. Pull request 9 holds all of this for v0.1.0.
 2. Merge, and wait until the build of `main` is green.
 3. Tag that commit: `git tag v0.1.0`, then `git push origin v0.1.0`.
 4. The workflow `release` runs all tests, builds the package, and tries it in an empty environment. Then it waits for you. Look at the run, and approve it.
 5. The last job installs the package from PyPI, on Linux and Windows, and runs it.
+6. Afterwards, begin the next version: `.dev0` in the code, and a new entry with "(not released yet)" at the top of the changelog.
 
 A version on PyPI can never be replaced. If something is wrong with it, mark it there as yanked, repair it, and release the next number.
 

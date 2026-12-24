@@ -100,16 +100,16 @@ def cmd_count(args: argparse.Namespace) -> int:
     matched, total = count_matches(rule, read_events(args.log), remember if args.show else None)
     for line in matches:  # printed when the whole log was read, and not before
         say(line)
-    counted = f"rule '{rule.title}' matched {matched} of {total} events in {args.log}"
+    result = f"rule '{rule.title}' matched {matched} of {total} events in {args.log}"
     if args.max_alerts is None:  # no budget was given: this is a report, and not a check
-        say(f"COUNT: {counted}")
+        say(f"COUNT: {result}")
         return 0
     if total == 0:
         raise DataLoadError(f"{args.log} holds no event that the rule asks about: a budget needs something to check")
     if matched <= args.max_alerts:
-        say(f"WITHIN BUDGET: {counted} (budget {args.max_alerts})")
+        say(f"WITHIN BUDGET: {result} (budget {args.max_alerts})")
         return 0
-    say(f"OVER BUDGET: {counted} (budget {args.max_alerts})")
+    say(f"OVER BUDGET: {result} (budget {args.max_alerts})")
     return 1
 
 

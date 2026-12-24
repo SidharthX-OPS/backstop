@@ -72,11 +72,27 @@ def test_the_workflow_in_the_readme_is_one_that_works():
     [checkout, action] = job["steps"]
     assert job["timeout-minutes"] == 10 and checkout["with"] == {"fetch-depth": 2}
     inputs = load_yaml((ROOT / "action.yml").read_text(encoding="utf-8"))["inputs"]
-    assert action["uses"] == f"SidharthX-OPS/backstop@v{__version__}" and action["with"].keys() <= inputs.keys()
+    assert action["uses"].startswith("SidharthX-OPS/backstop@") and action["with"].keys() <= inputs.keys()
 
 
-def test_the_changelog_begins_with_this_version():
-    assert re.findall(r"^## (.+)$", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)[0] == __version__
+# every version in the changelog, the newest first, and whether it says "(not released yet)"
+VERSIONS = re.findall(r"^## (\S+)(.*)$", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+
+
+def test_the_code_has_the_version_at_the_top_of_the_changelog():
+    assert {rest for _, rest in VERSIONS[1:]} <= {""} and VERSIONS[0][1] in ("", " (not released yet)")
+    version, waiting = VERSIONS[0]
+    assert __version__ == (f"{version}.dev0" if waiting else version)
+
+
+def test_the_readme_names_the_newest_release_and_never_one_that_does_not_exist():
+    released = [version for version, waiting in VERSIONS if not waiting]
+    [action] = re.findall(r"uses: SidharthX-OPS/backstop@(\S+)", README)
+    installs = re.findall(r"pip install (\S+)\n", README)
+    if released:
+        assert action == f"v{released[0]}" and installs == ["backstop-detect"]
+    else:  # somebody else could still take the name on PyPI, so nobody must be sent there
+        assert action == "main" and installs == ["git+https://github.com/SidharthX-OPS/backstop"]
 
 
 def test_every_link_in_the_readme_is_whole_and_leads_to_a_file():

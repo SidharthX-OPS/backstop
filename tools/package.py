@@ -4,7 +4,8 @@ usage: python tools/package.py check TAG       does TAG name the version that th
        python tools/package.py build FOLDER    build the wheel and the source archive into a new folder
        python tools/package.py try WHAT        install WHAT, and run it on the corpus of this repository
 
-WHAT is a folder with a wheel, or a tag such as v0.1.0. With a tag, the package comes from PyPI.
+WHAT is a folder with a wheel, a tag such as v0.1.0, or an address such as git+https://github.com/SidharthX-OPS/backstop.
+With a tag, the package comes from PyPI.
 """
 
 import os
@@ -87,14 +88,15 @@ def build(folder: Path) -> None:
 
 
 def install(python: Path, what: str) -> None:
-    """Install a wheel with the packages of the lock, or a tag as a user does: with whatever PyPI hands out."""
+    """Install a wheel with the packages of the lock. A tag or an address is installed as a user does it: with whatever
+    PyPI hands out."""
     pip = (python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check")
     if Path(what).is_dir():
         [wheel] = Path(what).glob("*.whl")
         run(*pip, "--require-hashes", "-r", ROOT / "requirements-run.lock")
         run(*pip, "--no-deps", wheel)
         return
-    name = f"{NAME}=={what.removeprefix('v')}"
+    name = what if what.startswith("git+") else f"{NAME}=={what.removeprefix('v')}"
     for _ in range(20):  # right after an upload, PyPI needs a moment to show it
         if subprocess.run([*map(str, pip), name], check=False).returncode == 0:  # noqa: S603
             return
