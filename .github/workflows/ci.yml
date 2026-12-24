@@ -50,7 +50,10 @@ jobs:
       # The rules that people really use, at a fixed commit. They are read here, and are no part of this repository.
       - run: |
           git init -q sigma
-          git -C sigma fetch -q --depth 1 https://github.com/SigmaHQ/sigma 7e5653f48a85fd2e12f79f2ead7451776e49dce0
+          for wait in 10 30 0; do # a busy server is no reason for a red build
+            git -C sigma fetch -q --depth 1 https://github.com/SigmaHQ/sigma 7e5653f48a85fd2e12f79f2ead7451776e49dce0 && break
+            sleep $wait
+          done
           git -C sigma checkout -q FETCH_HEAD
       - run: python tools/coverage.py sigma 94
       - run: python tools/referee.py sigma

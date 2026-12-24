@@ -5,7 +5,7 @@ usage: python tools/recut.py DOWNLOADS [--write]
 corpus/sources.yml says for each log which recording it comes from, what the fingerprint of that recording is, and
 which events were taken. This script fetches the recordings into the folder DOWNLOADS, and uses what is there already.
 
-- A recording with another fingerprint is refused.
+- A recording that can't be downloaded, or has another fingerprint, is exit code 2: there is no answer.
 - A log that differs in one byte from what the recording gives is exit code 1. With --write it is written instead.
 - On a recording of normal activity, no rule of the corpus may fire: on all of it, not only on the events that were cut.
 """
@@ -15,17 +15,36 @@ import json
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 
 from backstop.engine import count_matches
-from backstop.errors import DataLoadError
+from backstop.errors import BackstopError, DataLoadError
 from backstop.readers import load_rule, load_yaml, read_events
 from backstop.seed import pick
 
 CORPUS = Path(__file__).parent.parent / "corpus"
+WAITS = (5, 20, 60)  # seconds before the second, the third and the last try
+BUSY = (429, 500, 502, 503, 504)  # a server says so when it is worth asking again
+
+
+def download(url: str) -> bytes:
+    """What lies behind an address. If the server is busy or the line breaks, it is asked again."""
+    for wait in (*WAITS, None):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - https, as fetch checks
+                return answer.read()
+        except (OSError, HTTPException) as e:
+            for_good = isinstance(e, urllib.error.HTTPError) and e.code not in BUSY
+            if for_good or wait is None:
+                raise DataLoadError(f"{url} can't be downloaded: {e}") from e
+            print(f"{url}: {e}. The next try is in {wait} seconds", file=sys.stderr)
+            time.sleep(wait)
 
 
 def fetch(url: str, sha256: str, folder: Path) -> Path:
@@ -34,8 +53,7 @@ def fetch(url: str, sha256: str, folder: Path) -> Path:
         raise DataLoadError(f"not an https address: {url}")
     p = folder / f"{sha256[:12]}-{url.rsplit('/', 1)[1]}"
     if not p.exists():
-        with urllib.request.urlopen(url, timeout=120) as answer:  # noqa: S310 - https, as checked above
-            p.write_bytes(answer.read())
+        p.write_bytes(download(url))
     found = hashlib.sha256(p.read_bytes()).hexdigest()
     if found != sha256:
         raise DataLoadError(f"{p} has the fingerprint {found}, and corpus/sources.yml names {sha256}")
@@ -88,8 +106,12 @@ def main() -> int:
     if len(folders) != 1 or not Path(folders[0]).is_dir():
         print(__doc__, file=sys.stderr)
         return 2
-    sources = load_yaml((CORPUS / "sources.yml").read_text(encoding="utf-8"))["logs"]
-    wrong = [source["log"] for source in sources if not recut(source, Path(folders[0]), write)]
+    try:
+        sources = load_yaml((CORPUS / "sources.yml").read_text(encoding="utf-8"))["logs"]
+        wrong = [source["log"] for source in sources if not recut(source, Path(folders[0]), write)]
+    except BackstopError as e:
+        print(f"no answer: {e}", file=sys.stderr)
+        return 2
     print(f"{len(sources) - len(wrong)} of {len(sources)} logs are as their recordings give them")
     return 1 if wrong or not sources else 0
 
