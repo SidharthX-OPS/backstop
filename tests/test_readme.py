@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from backstop import __version__
 from backstop.cli import build_parser, main
 from backstop.readers import load_yaml
 
@@ -71,7 +72,26 @@ def test_the_workflow_in_the_readme_is_one_that_works():
     [checkout, action] = job["steps"]
     assert job["timeout-minutes"] == 10 and checkout["with"] == {"fetch-depth": 2}
     inputs = load_yaml((ROOT / "action.yml").read_text(encoding="utf-8"))["inputs"]
-    assert action["uses"].startswith("SidharthX-OPS/backstop@") and action["with"].keys() <= inputs.keys()
+    assert action["uses"] == f"SidharthX-OPS/backstop@v{__version__}" and action["with"].keys() <= inputs.keys()
+
+
+def test_the_changelog_begins_with_this_version():
+    assert re.findall(r"^## (.+)$", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)[0] == __version__
+
+
+def test_every_link_in_the_readme_is_whole_and_leads_to_a_file():
+    links = re.findall(r"\]\(([^)]+)\)", README)  # PyPI shows the README as well, and knows no other file
+    here = "https://github.com/SidharthX-OPS/backstop/blob/main/"
+    assert [link for link in links if not link.startswith("https://")] == []
+    files = [ROOT / link.removeprefix(here) for link in links if link.startswith(here)]
+    assert len(files) >= 5 and [file for file in files if not file.is_file()] == []
+
+
+def test_the_readme_names_the_systems_that_the_build_tests():
+    build = load_yaml((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    matrix = build["jobs"]["test"]["strategy"]["matrix"]
+    assert matrix == {"os": ["ubuntu-latest", "windows-latest"], "python-version": ["3.11", "3.14"]}
+    assert "It needs Python 3.11 or newer, and the build tests it on Linux and Windows." in README
 
 
 def test_the_action_installs_as_many_packages_as_the_threat_model_says():

@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "backstop"
+name = "backstop-detect"                          # `backstop` belongs to another project. The command is still `backstop`
 dynamic = ["version"]
 description = "Tests for Sigma detection rules: labelled cases, recorded logs, and a build that fails when a rule gets worse."
 readme = "README.md"
@@ -11,6 +11,21 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Sidharth" }]
 requires-python = ">=3.11"
+keywords = ["sigma", "detection engineering", "testing", "evtx", "security"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Information Technology",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+]
 dependencies = [
     "pysigma>=2.5,<3",       # reads Sigma rules
     "pyyaml>=6.0.4,<7",      # reads the text of rules and manifests
@@ -20,6 +35,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=9", "hypothesis>=6", "mypy>=2", "ruff>=0.17", "types-PyYAML", "setuptools>=77"]
+
+[project.urls]
+Source = "https://github.com/SidharthX-OPS/backstop"
+Changelog = "https://github.com/SidharthX-OPS/backstop/blob/main/CHANGELOG.md"
+"Threat model" = "https://github.com/SidharthX-OPS/backstop/blob/main/docs/THREAT-MODEL.md"
 
 [project.scripts]
 backstop = "backstop.cli:main"

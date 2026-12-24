@@ -1,9 +1,9 @@
 # Backstop build log
 
-**Next step:** review the pull requests of stages 1 to 6, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. In stage 5, confirm `docs/THREAT-MODEL.md`. For stage 6, open the pull request that is broken on purpose, and see where it is red. Then stage 7, the first release.
+**Next step:** review the pull requests of stages 1 to 6, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. In stage 5, confirm `docs/THREAT-MODEL.md`. For stage 6, open the pull request that is broken on purpose, and see where it is red. In stage 7, do what `docs/RELEASE.md` says under "Once". Merge that one last, on the day of the release: from then on the README says that the package is on PyPI.
 
 ## Now
-Stages 1 to 6 of 7 are built and wait for review. The 28 labels of the corpus and the threat model are proposals until Sidharth has confirmed them.
+All seven stages are built and wait for review. The 28 labels of the corpus and the threat model are proposals until Sidharth has confirmed them. Nothing is released: v0.1.0 is not tagged before he has passed the questions and says so.
 
 ## Log
 2026-10-11  Phase 1 done. Machine ready, self-check passed.
@@ -50,3 +50,6 @@ Stages 1 to 6 of 7 are built and wait for review. The 28 labels of the corpus an
 2026-12-24  Found by the first build on Windows: Python 3.11 looks for a program in the current folder first, and that folder holds the files of the pull request. A `git.bat` in there was run, and could have decided the result. git is only taken from the folders in PATH now.
 2026-12-24  How it was checked: every report and the gate with real git repositories, the marks with a reader that follows GitHub's source, and random runs in which the exit code and the three reports must agree. 60,000 random names went through GitHub's own Markdown parser and came out letter by letter. The first round had found that a mail address became a link.
 2026-12-24  The proof: pull request 7 changes one word in a rule, on purpose. The check is red on Linux and on Windows, and GitHub marks the changed line and names the two cases that the rule no longer catches.
+2026-12-24  Stage 7, the release, is prepared. The package is called `backstop-detect`, because `backstop` belongs to another project. `tools/package.py` builds it in a copy that holds nothing but its parts, installs it into an empty environment, and runs it there on the corpus and on an .evtx log. The build does that for every pull request, on Linux and Windows.
+2026-12-24  Decision: PyPI takes the package from one workflow of this repository, and no key is stored anywhere. The job that publishes runs none of our code, and waits until Sidharth approves it.
+2026-12-24  Found while writing the workflow: the fingerprint that I had noted for the publishing action was the one of its tag, and not of its commit. GitHub would have refused it on the day of the release.

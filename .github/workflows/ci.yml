@@ -31,6 +31,9 @@ jobs:
       - run: python -m ruff check .
       - run: python -m mypy
       - run: python -m pytest -q
+      # The package as a user gets it: built, installed into an empty environment, and run there.
+      - run: python tools/package.py build dist
+      - run: python tools/package.py try dist
 
   public-rules:
     runs-on: ubuntu-latest

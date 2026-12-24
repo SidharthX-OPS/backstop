@@ -4,19 +4,13 @@ Tests for [Sigma](https://sigmahq.io) detection rules.
 
 `sigma match` tells you which rules fired on a log. Backstop is for the next question: is that what should have happened? You keep labelled cases (a rule, a recorded log, and what the rule should do with it), and Backstop tells you when a change to a rule breaks one of them.
 
-**Under construction, in the open.** Not on PyPI yet.
+```
+python -m pip install backstop-detect
+```
 
-| Stage | What it adds | State |
-|---|---|---|
-| 1 | Loading rules and logs safely, exit codes, a build server for Linux and Windows | built |
-| 2 | The matcher, `backstop test` and `backstop count` | built |
-| 3 | Windows `.evtx` logs | built |
-| 4 | The corpus: labelled cases from public recordings | built |
-| 5 | The threat model, and hostile files as tests | built |
-| 6 | The gate: a pull request turns red when a rule gets worse | built |
-| 7 | The first release | next |
+The command is called `backstop`. It needs Python 3.11 or newer, and the build tests it on Linux and Windows. The first version is new and small. [CHANGELOG.md](https://github.com/SidharthX-OPS/backstop/blob/main/CHANGELOG.md) says which parts of it are a promise.
 
-## What works today
+## What it does
 
 ```
 backstop corpus corpus/manifest.yml                # does every rule do what its labels say?
@@ -52,7 +46,7 @@ WORSE THAN SAVED: 2 worse, 0 relabelled, 0 gone, 0 better, 0 new
 
 The command prompt had written two blanks: `REG  ADD HKEY_LOCAL_MACHINE\SYSTEM\...`. The rule still looks right, and it catches nothing. That is what Backstop is for. (Only the lines about the change are shown.)
 
-[corpus/README.md](corpus/README.md) explains the labels, and how to add a case.
+[corpus/README.md](https://github.com/SidharthX-OPS/backstop/blob/main/corpus/README.md) explains the labels, and how to add a case.
 
 ## In a pull request
 
@@ -71,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2 # the change, and the state before it
-      - uses: SidharthX-OPS/backstop@main # a version, as soon as there is one
+      - uses: SidharthX-OPS/backstop@v0.1.0
         with:
           manifest: corpus/manifest.yml # the saved outcomes lie next to it, in outcomes.json
 ```
@@ -117,11 +111,9 @@ Every change is also checked against the matcher that pySigma brings, on thousan
 
 Rules and logs come from strangers. More than 40 hostile files are part of the tests: rules that try to run code, logs with a part cut out, texts that forge a line of the answer. Each is refused with exit code 2 and one line that says why. In a pull request, nothing that it brings along is run, and no name in it can give GitHub an order. Regular expressions run on [RE2](https://github.com/google/re2), which needs time in proportion to the text, whatever the pattern says.
 
-[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) lists what was tried, what stops it, and what is left.
+[docs/THREAT-MODEL.md](https://github.com/SidharthX-OPS/backstop/blob/main/docs/THREAT-MODEL.md) lists what was tried, what stops it, and what is left.
 
-## Install from source
-
-Python 3.11 or newer:
+## Work on it
 
 ```
 git clone https://github.com/SidharthX-OPS/backstop
@@ -137,6 +129,8 @@ python -m pip install --no-deps --no-build-isolation -e .
 python -m pytest
 ```
 
+What was built when, and why, is in [BUILDLOG.md](https://github.com/SidharthX-OPS/backstop/blob/main/BUILDLOG.md). Found a hole? [SECURITY.md](https://github.com/SidharthX-OPS/backstop/blob/main/SECURITY.md) says where to report it.
+
 ## Licence
 
-MIT, see [LICENSE](LICENSE). What was built when, and why, is in [BUILDLOG.md](BUILDLOG.md).
+MIT, see [LICENSE](https://github.com/SidharthX-OPS/backstop/blob/main/LICENSE).
