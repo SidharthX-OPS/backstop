@@ -1,0 +1,13 @@
+"""How much of anything Backstop accepts.
+
+A file does not decide how much memory or time is spent on it: these numbers do.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Limits:
+    max_line_bytes: int = 5_000_000  # one line of a .jsonl log
+    max_events: int = 5_000_000  # the events of one log
+    max_file_bytes: int = 1_000_000  # a file that is read as a whole, such as a rule
