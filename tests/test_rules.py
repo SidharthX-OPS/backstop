@@ -115,8 +115,14 @@ def test_a_rule_reaches_pysigma_as_data_and_never_as_text(tmp_path, monkeypatch)
     assert load_rule(written(tmp_path, RULE)).title == "Whoami Started"
 
 
-def test_a_control_character_is_found_wherever_it_stands():
-    assert [has_control(text) for text in ("a\tb", "\x1b[2K", "a\n", "a b", "")] == [True, True, True, False, False]
+@pytest.mark.parametrize("char", list("\n\t\x1b\x85\u2028\u2029\u202e\u2066\u2069\ud800"))
+def test_a_character_that_changes_how_a_line_looks_is_found_wherever_it_stands(char):
+    assert [has_control(text) for text in (char, char + "ab", "a" + char + "b", "ab" + char)] == [True] * 4
+
+
+@pytest.mark.parametrize("text", ["", "a b", "caf\u00e9", "\u0936\u0941\u0930\u0942", "\u05e9\u05dc\u05d5", "\u4f60"])
+def test_ordinary_letters_of_every_script_are_none(text):
+    assert has_control(text) is False  # Hebrew runs from right to left by itself, and turns nothing around
 
 
 @pytest.mark.parametrize(

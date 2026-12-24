@@ -219,7 +219,8 @@ def cmd_seed(args: argparse.Namespace) -> int:
     lines, replaced = [], []
     for number, event in zip(args.numbers, events, strict=True):
         kept, changed = cut(event, names, args.also)
-        lines.append(json.dumps(kept, ensure_ascii=False))
+        line = json.dumps(kept, ensure_ascii=False)  # half a letter fits into no file. JSON writes it as \ud800
+        lines.append(line.encode("utf-8", "backslashreplace").decode("utf-8"))
         if changed:
             replaced.append(f"a name was replaced in event {number}: {', '.join(changed)}")
     try:
@@ -248,7 +249,9 @@ def main(argv: list[str] | None = None) -> int:
     except BackstopError as e:  # the one place where "no answer" becomes exit code 2
         print(f"error: {shown(str(e))}", file=sys.stderr)
         return 2
-    except Exception:  # a bug in Backstop itself. Python would end with 1, and 1 means "no"
+    except KeyboardInterrupt:  # somebody pressed Ctrl+C. Python ends with a code of its own for that
+        raise
+    except BaseException:  # a bug, here or in a library. Python would end with 1, and 1 means "no"
         traceback.print_exc()
         print("internal error: backstop crashed, and the question was not answered", file=sys.stderr)
         return 2

@@ -160,6 +160,7 @@ def test_a_log_that_no_case_names_is_refused(corpus, tmp_path, name):
         ("logs\\one.jsonl", "is written with a backslash"),
         ("logs/nope.jsonl", "log is not a file"),
         ("logs", "log is not a file"),
+        ("x" * 5000, "log is not a file"),
         ("../logs/one.jsonl", "must lie below the folder of the manifest"),
         ("logs/../../one.jsonl", "must lie below the folder of the manifest"),
         ("/logs/one.jsonl", "must lie below the folder of the manifest"),

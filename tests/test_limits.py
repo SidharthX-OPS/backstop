@@ -9,6 +9,7 @@ import pytest
 from backstop.engine import rule_fires
 from backstop.errors import DataLoadError, RuleLoadError
 from backstop.limits import Limits
+from backstop.matcher import wildcard_match
 from backstop.readers import load_rule, read_events
 
 SMALL = Limits(max_line_bytes=200, max_events=3, max_file_bytes=300)
@@ -89,6 +90,17 @@ def test_a_rule_file_over_the_limit_is_refused_without_being_read(tmp_path):
     message, peak = refusal_and_peak(lambda: load_rule(rule, Limits(max_file_bytes=10_000)))
     assert "is larger than 10000 bytes" in message
     assert peak < 300_000
+
+
+# ---- the steps of one comparison -----------------------------------------------------------------------------------
+@pytest.mark.parametrize(("limit", "answer"), [(4, True), (3, None)])
+def test_a_comparison_may_take_as_many_steps_as_the_limit_and_not_one_more(monkeypatch, limit, answer):
+    monkeypatch.setattr("backstop.matcher.LIMITS", Limits(max_steps=limit))
+    if answer is None:
+        with pytest.raises(DataLoadError, match="a pattern of 4 characters takes too long on a value of 4 characters"):
+            wildcard_match("ab?d", "abcd")
+    else:
+        assert wildcard_match("ab?d", "abcd") is answer
 
 
 # ---- the condition of a rule ---------------------------------------------------------------------------------------

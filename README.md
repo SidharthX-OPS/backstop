@@ -12,8 +12,8 @@ Tests for [Sigma](https://sigmahq.io) detection rules.
 | 2 | The matcher, `backstop test` and `backstop count` | built |
 | 3 | Windows `.evtx` logs | built |
 | 4 | The corpus: labelled cases from public recordings | built |
-| 5 | The threat model | next |
-| 6 | Pull requests that turn red when a rule gets worse | |
+| 5 | The threat model, and hostile files as tests | built |
+| 6 | Pull requests that turn red when a rule gets worse | next |
 | 7 | The first release | |
 
 ## What works today
@@ -83,7 +83,13 @@ The engine accepts 3,579 of the 3,807 rules in the [SigmaHQ repository](https://
 
 SigmaHQ keeps 474 recorded Windows logs next to its rules. For 444 of them it says how many events the rule must match, and for the other 30 that it must match at least one. The build runs all of them: 463 come out right, and 11 belong to rules that are refused. A single wrong result fails the build.
 
-Every change is also checked against the matcher that pySigma brings, on thousands of random rules and events. Regular expressions run on [RE2](https://github.com/google/re2), so no pattern can keep the tool busy forever.
+Every change is also checked against the matcher that pySigma brings, on thousands of random rules and events.
+
+## When a file is hostile
+
+Rules and logs come from strangers. More than 40 hostile files are part of the tests: rules that try to run code, logs with a part cut out, texts that forge a line of the answer. Each is refused with exit code 2 and one line that says why. Regular expressions run on [RE2](https://github.com/google/re2), which needs time in proportion to the text, whatever the pattern says.
+
+[docs/THREAT-MODEL.md](docs/THREAT-MODEL.md) lists what was tried, what stops it, and what is left.
 
 ## Install from source
 

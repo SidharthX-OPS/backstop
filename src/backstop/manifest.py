@@ -58,7 +58,11 @@ def inside(base: Path, text: str, what: str) -> Path:
     if text.startswith("/") or Path(text).is_absolute() or ".." in Path(text).parts:
         raise DataLoadError(f"{what} must lie below the folder of the manifest: {text!r}")
     found = base / text
-    if not found.is_file():
+    try:
+        there = found.is_file()
+    except OSError:  # a name that this system does not allow, such as one of a thousand letters
+        there = False
+    if not there:
         raise DataLoadError(f"{what} is not a file: {found}")
     if not found.resolve().is_relative_to(base.resolve()):  # a link in the folder can point to a file anywhere else
         raise DataLoadError(f"{what} leads out of the folder of the manifest, through a link: {text!r}")

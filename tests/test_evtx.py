@@ -1,17 +1,17 @@
 """Reading .evtx: a file is handed over in full, or it is refused.
 
-The library that reads the format passes over what it cannot read, and says nothing. Every test here is about noticing.
-The records come from a stand-in for the library, because a real recording holds names. Real files are read by
-tools/referee.py: 474 logs that Windows wrote.
+The library that reads the format passes over what it cannot read, and says nothing. Most tests here are about noticing
+that. Some take a file that is written by hand (evtx_files.py), and some a stand-in for the library. Files that Windows
+wrote are read by tools/referee.py: 474 logs.
 """
 
 import json
-import struct
-import zlib
 
 import pytest
+from evtx_files import NO_EVENT_YET, outline, process_start, windows_log
 
 from backstop.errors import DataLoadError
+from backstop.limits import Limits
 from backstop.readers import evtx_promise, read_events
 
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
@@ -21,30 +21,6 @@ def record(number, **fields):
     """One record, as the library hands it over: a dict whose "data" is JSON text."""
     event = {"System": {"EventID": 1, "Channel": SYSMON, "EventRecordID": number}, "EventData": fields}
     return {"event_record_id": number, "timestamp": "2026-10-06 11:02:15 UTC", "data": json.dumps({"Event": event})}
-
-
-NO_EVENT_YET = (1, 2**64 - 1)  # what Windows writes into the first chunk of a new log, in place of (first, last)
-
-
-def outline(path, chunks, in_use=None, oldest=0, spare=0):
-    """The outline of an .evtx file, checksums included. For each (first, last) there is one chunk whose header says
-    that it holds the records first..last, and in the place of the records there are zeros. The header of the file
-    says how many chunks are in use and which is the oldest. At the end there can be spare chunks, not used yet."""
-    head = bytearray(4096)
-    struct.pack_into("<8sQ", head, 0, b"ElfFile\x00", oldest)
-    struct.pack_into("<H", head, 42, len(chunks) if in_use is None else in_use)
-    struct.pack_into("<I", head, 124, zlib.crc32(head[:120]))
-    data = bytes(head)
-    for first, last in chunks:
-        chunk = bytearray(65536)
-        struct.pack_into("<8sQQ", chunk, 0, b"ElfChnk\x00", first, last)
-        end = 512 if (first, last) == NO_EVENT_YET else 600  # the records begin at byte 512 and end here
-        struct.pack_into("<I", chunk, 48, end)
-        struct.pack_into("<I", chunk, 52, zlib.crc32(chunk[512:end]))
-        struct.pack_into("<I", chunk, 124, zlib.crc32(chunk[:120] + chunk[128:512]))
-        data += bytes(chunk)
-    path.write_bytes(data + bytes(65536 * spare))
-    return path
 
 
 @pytest.fixture
@@ -66,6 +42,17 @@ def evtx_file(tmp_path, monkeypatch):
         return outline(tmp_path / "e.evtx", [(1, len(records) if claims is None else claims)])
 
     return make
+
+
+def test_the_real_library_reads_a_file_and_every_event_becomes_flat(tmp_path):
+    security = {"System": {"EventID": "4688", "Channel": "Security"}, "EventData": {"NewProcessName": "b.exe"}}
+    p = windows_log(tmp_path / "e.evtx", [process_start("a.exe", CommandLine="a.exe /x"), security], [{"System": None}])
+    assert evtx_promise(p) == 3
+    assert list(read_events(p)) == [
+        {"EventID": "1", "Channel": SYSMON, "Provider_Name": None, "Image": "a.exe", "CommandLine": "a.exe /x"},
+        {"EventID": "4688", "Channel": "Security", "Provider_Name": None, "NewProcessName": "b.exe", "Image": "b.exe"},
+        {"EventID": None, "Channel": None, "Provider_Name": None},
+    ]
 
 
 def test_every_record_becomes_a_flat_event(evtx_file):
@@ -102,9 +89,18 @@ def test_a_record_that_the_library_cannot_read_is_a_refusal(evtx_file):
         list(read_events(p))
 
 
-def test_a_record_that_is_not_an_event_is_a_refusal(evtx_file):
+@pytest.mark.parametrize("data", ["this is not JSON", "[]", "{}", '{"Event": null}', '{"Event": {"EventData": {}}}'])
+def test_a_record_that_is_not_an_event_is_a_refusal(evtx_file, data):
     with pytest.raises(DataLoadError, match="the record after record 0 cannot be read"):
-        list(read_events(evtx_file([{"event_record_id": 1, "data": "this is not JSON"}])))
+        list(read_events(evtx_file([{"event_record_id": 1, "data": data}])))
+
+
+def test_a_record_that_grows_when_it_is_unpacked_is_refused(evtx_file):
+    large = record(1, Image="x" * 300)  # a file can hold a text once, and put it in a thousand places
+    size = len(large["data"])
+    assert len(list(read_events(evtx_file([large]), Limits(max_line_bytes=size)))) == 1
+    with pytest.raises(DataLoadError, match=f"cannot be read: it is longer than {size - 1} characters"):
+        list(read_events(evtx_file([large]), Limits(max_line_bytes=size - 1)))
 
 
 def test_a_library_that_hands_over_less_than_the_file_holds_is_noticed(evtx_file):

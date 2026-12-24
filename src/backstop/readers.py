@@ -9,6 +9,7 @@ import logging
 import struct
 import unicodedata
 import zlib
+from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
@@ -32,25 +33,37 @@ EVTX_CHUNK = 65536  # ...and then chunks of this many bytes, each with a header 
 EVTX_ADVICE = "If Windows had the log open when it was copied, `wevtutil epl` makes a copy that is whole"
 
 
+CONTROL = {"Cc", "Zl", "Zp", "Cs"}  # control characters, two more that begin a new line, and half a character
+TURNING = {"LRE", "RLE", "LRO", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI"}  # what turns the direction of a text around
+
+
 def has_control(text: str) -> bool:
-    """Does the text hold a control character, such as a line break, a tab or an escape?"""
-    return any(unicodedata.category(char) == "Cc" for char in text)
+    """Does the text hold a character that changes how a line looks, such as a line break, a tab, an escape, or one
+    that makes the rest of the line run backwards? The letters of every script are ordinary characters."""
+    return any(unicodedata.category(char) in CONTROL or unicodedata.bidirectional(char) in TURNING for char in text)
 
 
 # ---- YAML and JSON -------------------------------------------------------------------------------------------------
 class Strict(yaml.SafeLoader):
-    """Reads YAML as safe_load does: a text can only become data. Two more things are refused: a key that is written
-    twice, where PyYAML alone would keep the last one, and an alias, where one part of the text stands for another."""
+    """Reads YAML as safe_load does: a text can only become data. Three more things are refused: a key that is written
+    twice, where PyYAML alone would keep the last one; an alias, where one part of the text stands for another; and
+    half a character, which "\\ud800" stands for and which no program can write into a file."""
 
     def compose_node(self, parent: yaml.Node | None, index: yaml.Node | int | None) -> yaml.Node:
         if self.check_event(yaml.AliasEvent):
             mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
             raise yaml.constructor.ConstructorError(None, None, "an alias (*name) is not read", mark)
-        return super().compose_node(parent, index)
+        node = super().compose_node(parent, index)
+        if isinstance(node, yaml.ScalarNode):
+            try:
+                node.value.encode("utf-8")
+            except UnicodeEncodeError as e:
+                raise yaml.constructor.ConstructorError(None, None, "half a character", node.start_mark) from e
+        return node
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
-        keys = [key.value for key, _ in node.value if isinstance(key, yaml.ScalarNode)]
-        twice = sorted({key for key in keys if keys.count(key) > 1})
+        keys = Counter(key.value for key, _ in node.value if isinstance(key, yaml.ScalarNode))
+        twice = [key for key, count in keys.items() if count > 1]
         if twice:
             problem = f"the key {twice[0]!r} is written twice"
             raise yaml.constructor.ConstructorError(None, None, problem, node.start_mark)
@@ -77,8 +90,8 @@ def no_key_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     """json.loads calls this for every object that it has read. Alone, it would keep the last of two equal keys."""
     found = dict(pairs)
     if len(found) != len(pairs):
-        keys = [key for key, _ in pairs]
-        raise ValueError(f"the key {next(key for key in keys if keys.count(key) > 1)!r} is written twice")
+        [(key, _)] = Counter(key for key, _ in pairs).most_common(1)
+        raise ValueError(f"the key {key!r} is written twice")
     return found
 
 
@@ -241,7 +254,11 @@ def read_evtx(p: Path, limits: Limits) -> Iterator[dict[str, Any]]:
             record = next(records, None)
             if record is None:
                 break  # the end of the file, as far as the library can tell
+            if len(record["data"]) > limits.max_line_bytes:
+                raise ValueError(f"it is longer than {limits.max_line_bytes} characters")
             event = load_json(record["data"])["Event"]
+            if not isinstance(event, dict) or "System" not in event:
+                raise ValueError("it is not an event of Windows")
         except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
             raise DataLoadError(f"{p}: the record after record {seen} cannot be read: {e}") from e
         seen += 1

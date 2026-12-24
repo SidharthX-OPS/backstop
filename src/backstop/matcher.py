@@ -45,7 +45,11 @@ def wildcard_match(pattern: str, text: str) -> bool:
     i = j = 0  # i walks through the text, j through the pattern
     star = -1  # where the last * of the pattern was
     mark = 0  # where in the text that * began
+    steps = 0  # going back costs time. In the worst case, every character of the text meets every one of the pattern
     while i < len(s):
+        steps += 1
+        if steps > LIMITS.max_steps:
+            raise DataLoadError(f"a pattern of {len(p)} characters takes too long on a value of {len(s)} characters")
         if j < len(p) and p[j] == "*":
             star = j
             mark = i

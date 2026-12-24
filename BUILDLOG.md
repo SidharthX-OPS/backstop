@@ -1,9 +1,9 @@
 # Backstop build log
 
-**Next step:** review the pull requests of stages 1 to 4, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. Then stage 5.
+**Next step:** review the pull requests of stages 1 to 5, in that order. In stage 4, confirm the label of every case in `corpus/manifest.yml`. In stage 5, confirm `docs/THREAT-MODEL.md`. Then stage 6.
 
 ## Now
-Stages 1 to 4 of 7 are built and wait for review. The 28 labels of the corpus are proposals until Sidharth has confirmed them.
+Stages 1 to 5 of 7 are built and wait for review. The 28 labels of the corpus and the threat model are proposals until Sidharth has confirmed them.
 
 ## Log
 2026-10-11  Phase 1 done. Machine ready, self-check passed.
@@ -36,3 +36,8 @@ Stages 1 to 4 of 7 are built and wait for review. The 28 labels of the corpus ar
 2026-12-24  How it was checked: 143 deliberate small breaks of the five files. The tests noticed 137 at first. With sharper tests one is left, and it changes nothing that can be observed.
 2026-12-24  Found while reading the code again: `--against ""`, which a script produces when its variable is empty, skipped the comparison and said that all is well. It is an error now.
 2026-12-24  Found while imitating Windows: its files and build logs do not take every letter, and a rule with a Hindi title crashed Backstop there. Such a letter is written out now.
+2026-12-24  Stage 5, the threat model. `docs/THREAT-MODEL.md` says who could do harm through which door, what stops it, and what is left. Every hostile file that it names is a test, and a test fails if the text and the tests stop agreeing.
+2026-12-24  What attacking my own code found. My two checks for a key that is written twice compared every key with every other one: a file of 4 MB kept them busy for hours, and takes less than a second now. A wildcard pattern of 20,000 letters could do the same, so a comparison ends after 20 million steps without an answer.
+2026-12-24  A library written in Rust or C++ can end with an error that Python does not count among its ordinary ones. Then Python would have ended with exit code 1, which means "the rule did not fire". Now every such end is a 2.
+2026-12-24  A character that makes the rest of a line run backwards could still make an answer look like another one. It is written out now, like line breaks and escapes before it.
+2026-12-24  How it was checked: 2,600 forged .evtx files with correct checksums, 50,000 rules with one to three mistakes, and 50,000 runs of the command line with broken events, manifests and outcomes. They found five crashes in all. Each ended with exit code 2, so none was a wrong answer. All five are fixed, and the last rounds found none.
