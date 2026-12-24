@@ -4,13 +4,11 @@ Tests for [Sigma](https://sigmahq.io) detection rules.
 
 `sigma match` tells you which rules fired on a log. Backstop is for the next question: is that what should have happened? You keep labelled cases (a rule, a recorded log, and what the rule should do with it), and Backstop tells you when a change to a rule breaks one of them.
 
-Backstop is not on PyPI yet. pip can install it from this repository:
-
 ```
-python -m pip install git+https://github.com/SidharthX-OPS/backstop
+python -m pip install backstop-detect
 ```
 
-The command is called `backstop`. It needs Python 3.11 or newer, and the build tests it on Linux and Windows. It is new and small. [CHANGELOG.md](https://github.com/SidharthX-OPS/backstop/blob/main/CHANGELOG.md) says which parts of it are a promise from the first release on.
+The command is called `backstop`. It needs Python 3.11 or newer, and the build tests it on Linux and Windows. It is new and small. [CHANGELOG.md](https://github.com/SidharthX-OPS/backstop/blob/main/CHANGELOG.md) says which parts of it are a promise.
 
 ## What it does
 
@@ -67,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2 # the change, and the state before it
-      - uses: SidharthX-OPS/backstop@main # a version, as soon as there is one
+      - uses: SidharthX-OPS/backstop@v0.1.0
         with:
           manifest: corpus/manifest.yml # the saved outcomes lie next to it, in outcomes.json
 ```
