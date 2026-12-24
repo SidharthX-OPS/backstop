@@ -1,0 +1,108 @@
+"""Loading a rule: a good file becomes a rule, and everything else is refused with one kind of error."""
+
+import pytest
+from sigma.collection import SigmaCollection
+
+from backstop.errors import RuleLoadError
+from backstop.readers import has_control, load_rule
+
+RULE = """\
+title: Whoami Started
+logsource:
+    category: process_creation
+detection:
+    selection:
+        Image|endswith: '\\whoami.exe'
+    condition: selection
+"""
+NO_DETECTION = "title: No Detection\nlogsource:\n    category: process_creation\n"
+NO_LOGSOURCE = "title: No Logsource\ndetection:\n    selection:\n        Image: 'a'\n    condition: selection\n"
+CORRELATION = """\
+title: Many Failed Logons
+correlation:
+    type: event_count
+    rules: [failed_logon]
+    group-by: [TargetUserName]
+    timespan: 5m
+    condition:
+        gte: 10
+"""
+LISTS = "a: &a [x, x, x, x, x, x, x, x]\nb: &b [*a, *a, *a, *a, *a, *a, *a, *a]\n"
+
+
+def written(tmp_path, text, encoding="utf-8"):
+    p = tmp_path / "rule.yml"
+    p.write_text(text, encoding=encoding)
+    return p
+
+
+def test_a_good_rule_is_loaded(rule_file):
+    assert load_rule(rule_file).title == "Whoami Execution"
+
+
+def test_a_missing_file_is_refused(tmp_path):
+    with pytest.raises(RuleLoadError, match="rule file not found"):
+        load_rule(tmp_path / "nope.yml")
+
+
+def test_a_folder_is_refused(tmp_path):
+    with pytest.raises(RuleLoadError, match="rule file cannot be read"):
+        load_rule(tmp_path)
+
+
+def test_a_file_that_is_not_utf8_is_refused(tmp_path):
+    with pytest.raises(RuleLoadError, match="is not UTF-8 text"):  # what > writes in Windows PowerShell
+        load_rule(written(tmp_path, RULE, encoding="utf-16"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [NO_DETECTION, NO_LOGSOURCE, "", "title: [unclosed", "just some text", "- a list\n", "5\n"],
+    ids=["no detection", "no logsource", "empty", "broken YAML", "plain text", "a list", "a number"],
+)
+def test_a_file_that_is_not_a_rule_is_refused(tmp_path, text):
+    with pytest.raises(RuleLoadError):
+        load_rule(written(tmp_path, text))
+
+
+def test_a_correlation_rule_is_refused_by_name(tmp_path):
+    with pytest.raises(RuleLoadError, match="holds a Sigma correlation"):
+        load_rule(written(tmp_path, CORRELATION))
+
+
+def test_a_file_that_only_sets_defaults_for_other_rules_is_refused(tmp_path):
+    with pytest.raises(RuleLoadError, match="has no rules"):
+        load_rule(written(tmp_path, "action: global\ntitle: Shared\n"))
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (RULE + "    condition: not selection\n", "'condition' is written twice"),
+        (RULE.replace("    cond", "    selection:\n        Image: x\n    cond"), "'selection' is written twice"),
+        (LISTS + RULE.replace("selection:\n        Image|endswith: '\\whoami.exe'", "selection: *b"), "an alias"),
+        (RULE + "---\n" + RULE, "expected a single document"),
+        (RULE.replace("Whoami Started", "!!python/object/apply:os.getcwd []"), "python/object/apply"),
+    ],
+    ids=["condition twice", "selection twice", "an alias", "two documents", "a Python object"],
+)
+def test_yaml_that_is_more_than_plain_data_is_refused(tmp_path, text, message):
+    with pytest.raises(RuleLoadError, match="is not valid YAML") as refused:
+        load_rule(written(tmp_path, text))
+    assert message in str(refused.value)
+
+
+def test_a_rule_reaches_pysigma_as_data_and_never_as_text(tmp_path, monkeypatch):
+    def from_yaml(*args, **kwargs):
+        raise AssertionError("pySigma was given the text of a rule")
+
+    monkeypatch.setattr(SigmaCollection, "from_yaml", from_yaml)
+    assert load_rule(written(tmp_path, RULE)).title == "Whoami Started"
+
+
+@pytest.mark.parametrize(
+    "title", ['"one\\nNO FIRE: two"', '"x\\e[2K\\rFIRED"', '"a\\tb"'], ids=["a line break", "an escape", "a tab"]
+)
+def test_a_title_brings_no_control_character_along(tmp_path, title):
+    rule = load_rule(written(tmp_path, RULE.replace("Whoami Started", title)))
+    assert not has_control(rule.title)  # pySigma takes them out. The title is printed in the line that gives the answer

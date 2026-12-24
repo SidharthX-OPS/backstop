@@ -1,14 +1,51 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "backstop"
-version = "0.0.0"
+dynamic = ["version"]
+description = "Tests for Sigma detection rules: labelled cases, recorded logs, and a build that fails when a rule gets worse."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Sidharth" }]
 requires-python = ">=3.11"
+dependencies = [
+    "pysigma>=2.5,<3",       # reads Sigma rules, and brings RE2 for regular expressions
+    "pyyaml>=6.0.4,<7",      # reads the text of rules and manifests
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9", "mypy>=2", "ruff>=0.17", "types-PyYAML", "setuptools>=77"]
 
 [project.scripts]
 backstop = "backstop.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "backstop.__version__" }      # one version, in one place
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+xfail_strict = true
+
+[tool.mypy]
+files = ["src"]
+strict = true
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM", "RUF", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S603"]                     # a test asserts, and may start Python itself
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["backstop.limits.Limits"]
