@@ -76,7 +76,7 @@ def test_a_mistake_in_the_yaml_is_named_by_its_place(tmp_path):
 
 
 def test_yaml_without_an_end_to_its_nesting_is_refused(tmp_path):
-    with pytest.raises(RuleLoadError, match="nested deeper than Python can follow"):
+    with pytest.raises(RuleLoadError, match="nested more than 50 levels deep"):
         load_rule(written(tmp_path, "[" * 10_000))
 
 

@@ -40,7 +40,8 @@ The doors are the only places where a file becomes data. A door hands over all o
 | `object.yml`: a tag that asks Python to call a function | runs somebody's code | Refused. The loader can only build plain data |
 | `key-twice.yml`, `two-rules.yml`: two conditions, or two rules in one file | the rule that a person reads is not the one that runs | Refused |
 | `aliases.yml`: 400 bytes that stand for 262,144 values | takes the memory | Refused. No alias is read |
-| `many-keys.yml`, `deep.yml`, `large.yml` | takes the time or the memory | Refused, in seconds |
+| `many-keys.yml`, `large.yml` | takes the time or the memory | Refused, in seconds |
+| `deep.yml`, `deep.json`: thousands of lists inside each other | crashes one computer, and is read by another | Refused on every one. A text may be nested 50 levels deep. Real rules and events have at most 5 |
 | `parentheses.yml`, `not-not.yml`: conditions that are correct, and nested 300 and 90 levels deep | crashes the parser | Refused. A condition has at most 100 words and parentheses. The longest public one has 83 |
 | `regex-bomb.yml`, `lookahead.yml` | takes the memory, or the time | Refused by RE2 |
 | `half-a-letter.yml`: half of a Unicode character | crashes the libraries | Refused |
@@ -50,7 +51,7 @@ The doors are the only places where a file becomes data. A door hands over all o
 | `correlation.yml`, `utf16.yml` | misread as something else | Refused by name |
 | `id-line.yml`, `id-backwards.yml`: an id with a line break, or one that turns the line around | forges a line of the answer | Refused. In every other text, such as a title or a command line, the character is written out as `\n` or `\u202e` |
 | `way-out.yml`, and a folder that is really a link to somewhere else | reads files outside the corpus | Refused |
-| `no-cases.yml`, `version-true.yml`, `version-true.json`, `id-twice.json`, `deep.json` | a corpus that checks nothing, or something else than it says | Refused |
+| `no-cases.yml`, `version-true.yml`, `version-true.json`, `id-twice.json` | a corpus that checks nothing, or something else than it says | Refused |
 
 A label that is changed to fit a broken rule is not refused, because it is a legal change. `backstop corpus --against` reports it as a step back.
 

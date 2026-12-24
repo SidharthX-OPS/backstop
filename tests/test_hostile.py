@@ -49,7 +49,7 @@ RULES = {
     "two-rules.yml": (RULE + "---\n" + RULE, "expected a single document"),
     "aliases.yml": (ALIASES + rule(f"selection:\n        {TEST}", "selection: *a6"), "an alias"),
     "many-keys.yml": ("".join(f"k{n}: \n" for n in range(10_000)) + "k0: \n", "'k0' is written twice"),
-    "deep.yml": (rule("Whoami", "[" * 2_000), "nested deeper than Python can follow"),
+    "deep.yml": (rule("Whoami", "[" * 2_000), "nested more than 50 levels deep"),
     "large.yml": (RULE + "#" * 1_000_000, "is larger than 1000000 bytes"),
     "utf16.yml": (RULE.encode("utf-16"), "is not UTF-8 text"),
     "correlation.yml": (RULE + "correlation:\n    type: event_count\n", "holds a Sigma correlation"),
@@ -66,7 +66,7 @@ LOGS = {
     "other-events.jsonl": ('{"EventID": 5, "Image": "whoami.exe"}\n', "no event that the rule asks about"),
     "long-line.jsonl": (b'{"EventID": 1, "x": "' + b"x" * 9_000_000 + b'"}\n', ":1 is longer than 5000000 bytes"),
     "digits.jsonl": ('{"EventID": 1, "n": ' + "9" * 5000 + "}\n" + EVENT, "is not valid JSON"),
-    "deep.jsonl": ('{"EventID": 1, "x": ' + deep(100_000) + "}\n" + EVENT, "nested deeper than Python can follow"),
+    "deep.jsonl": ('{"EventID": 1, "x": ' + deep(100_000) + "}\n" + EVENT, "nested more than 50 levels deep"),
     "key-twice.jsonl": (EVENT.replace("}", ', "Image": "calc.exe"}'), "'Image' is written twice"),
     "many-keys.jsonl": ("{" + "".join(f'"k{n}": 1, ' for n in range(100_000)) + '"k99999": 2}\n', "is written twice"),
     "utf16.jsonl": (EVENT.encode("utf-16"), "is not UTF-8 text"),
@@ -85,7 +85,7 @@ MANIFESTS = {
 }
 OUTCOMES = {
     "id-twice.json": (SAVED.replace('"TP"', '"FN", "one": "TP"'), "'one' is written twice"),
-    "deep.json": ('{"version": 1, "outcomes": ' + deep(100_000) + "}", "nested deeper than Python can follow"),
+    "deep.json": ('{"version": 1, "outcomes": ' + deep(100_000) + "}", "nested more than 50 levels deep"),
     "version-true.json": (SAVED.replace("1", "true", 1), "is not a file of saved outcomes of version 1"),
 }
 

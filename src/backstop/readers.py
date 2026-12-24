@@ -28,6 +28,7 @@ from backstop.regex import POLICY
 log = logging.getLogger(__name__)  # its name is "backstop.readers"
 
 BOM = b"\xef\xbb\xbf"  # the mark that some Windows programs put in front of UTF-8 text
+TOO_DEEP = f"it is nested more than {Limits.max_depth} levels deep"
 EVTX_HEADER = 4096  # an .evtx file is a header of this many bytes...
 EVTX_CHUNK = 65536  # ...and then chunks of this many bytes, each with a header of its own
 EVTX_ADVICE = "If Windows had the log open when it was copied, `wevtutil epl` makes a copy that is whole"
@@ -45,20 +46,28 @@ def has_control(text: str) -> bool:
 
 # ---- YAML and JSON -------------------------------------------------------------------------------------------------
 class Strict(yaml.SafeLoader):
-    """Reads YAML as safe_load does: a text can only become data. Three more things are refused: a key that is written
-    twice, where PyYAML alone would keep the last one; an alias, where one part of the text stands for another; and
-    half a character, which "\\ud800" stands for and which no program can write into a file."""
+    """Reads YAML as safe_load does: a text can only become data. Four more things are refused: a key that is written
+    twice, where PyYAML alone would keep the last one; an alias, where one part of the text stands for another; a text
+    that is nested too deep; and half a character, which "\\ud800" stands for and which no program can write into a
+    file."""
+
+    depth = 0  # how many lists and mappings are open
 
     def compose_node(self, parent: yaml.Node | None, index: yaml.Node | int | None) -> yaml.Node:
+        mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
         if self.check_event(yaml.AliasEvent):
-            mark = self.peek_event().start_mark  # type: ignore[no-untyped-call]
             raise yaml.constructor.ConstructorError(None, None, "an alias (*name) is not read", mark)
+        opens = self.check_event(yaml.CollectionStartEvent)
+        self.depth += opens
+        if self.depth > Limits.max_depth:
+            raise yaml.constructor.ConstructorError(None, None, TOO_DEEP, mark)
         node = super().compose_node(parent, index)
+        self.depth -= opens
         if isinstance(node, yaml.ScalarNode):
             try:
                 node.value.encode("utf-8")
             except UnicodeEncodeError as e:
-                raise yaml.constructor.ConstructorError(None, None, "half a character", node.start_mark) from e
+                raise yaml.constructor.ConstructorError(None, None, "half a character", mark) from e
         return node
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
@@ -72,10 +81,7 @@ class Strict(yaml.SafeLoader):
 
 def load_yaml(text: str) -> Any:
     """YAML text -> Python data. The one door for YAML."""
-    try:
-        return yaml.load(text, Loader=Strict)  # noqa: S506 - Strict is a SafeLoader that refuses more
-    except RecursionError as e:
-        raise yaml.YAMLError("the text is nested deeper than Python can follow") from e
+    return yaml.load(text, Loader=Strict)  # noqa: S506 - Strict is a SafeLoader that refuses more
 
 
 def yaml_reason(error: yaml.YAMLError) -> str:
@@ -95,12 +101,27 @@ def no_key_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return found
 
 
+def is_too_deep(text: str) -> bool:
+    """Does JSON text open more brackets inside each other than the limit allows?
+
+    Asked before the json module gets the text. How deep that module can follow depends on the version of Python and on
+    the computer: it was 993 levels on one, and more than 300,000 on another. An answer must not depend on that."""
+    if text.count("[") + text.count("{") <= Limits.max_depth:
+        return False  # nearly every line of a log ends here
+    outside = text.replace("\\\\", "").replace('\\"', "").split('"')[::2]  # every second piece is not inside a string
+    depth = 0
+    for char in "".join(outside):
+        depth += (char in "[{") - (char in "]}")
+        if depth > Limits.max_depth:
+            return True
+    return False
+
+
 def load_json(text: str) -> Any:
     """JSON text -> Python data. The one door for JSON. Every way in which it can fail is a ValueError."""
-    try:
-        return json.loads(text, object_pairs_hook=no_key_twice)
-    except RecursionError as e:
-        raise ValueError("it is nested deeper than Python can follow") from e
+    if is_too_deep(text):
+        raise ValueError(TOO_DEEP)
+    return json.loads(text, object_pairs_hook=no_key_twice)
 
 
 def whole_text(p: Path, limits: Limits) -> str:
