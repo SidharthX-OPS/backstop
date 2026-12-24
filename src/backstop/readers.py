@@ -6,23 +6,30 @@ all of it, or refuses with an error that names the file. It never hands over a p
 
 import json
 import logging
+import struct
 import unicodedata
+import zlib
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
 import yaml
+from evtx import PyEvtxParser
 from sigma.collection import SigmaCollection
 from sigma.exceptions import SigmaError
 from sigma.rule import SigmaRule
 
 from backstop.errors import DataLoadError, RuleLoadError
 from backstop.limits import Limits
+from backstop.normalize import from_windows
 from backstop.regex import POLICY
 
 log = logging.getLogger(__name__)  # its name is "backstop.readers"
 
 BOM = b"\xef\xbb\xbf"  # the mark that some Windows programs put in front of UTF-8 text
+EVTX_HEADER = 4096  # an .evtx file is a header of this many bytes...
+EVTX_CHUNK = 65536  # ...and then chunks of this many bytes, each with a header of its own
+EVTX_ADVICE = "If Windows had the log open when it was copied, `wevtutil epl` makes a copy that is whole"
 
 
 def has_control(text: str) -> bool:
@@ -155,14 +162,96 @@ def read_jsonl(p: Path, limits: Limits) -> Iterator[dict[str, Any]]:
                 raise DataLoadError(f"{p}:{lineno} is not valid JSON: {e}") from e
             if not isinstance(event, dict):  # 5, "text", [1, 2] and null are valid JSON, and not events
                 raise DataLoadError(f"{p}:{lineno} is not a JSON object")
+            if isinstance(event.get("Event"), dict) and "System" in event["Event"]:
+                event = from_windows(event["Event"])  # a Windows event that another tool wrote out, still nested
             nested = [field for field, value in event.items() if isinstance(value, dict)]
             if nested:  # the fields that a rule asks for may lie in there, and silence would be a wrong answer
                 raise DataLoadError(f"{p}:{lineno} is not a flat event: the field {nested[0]!r} holds an object")
             yield event
 
 
+def number_at(block: bytes, at: int, kind: str) -> int:
+    """The number that is stored `at` bytes into a block. The kind is "H" for 2 bytes, "I" for 4 and "Q" for 8."""
+    number: int = struct.unpack_from("<" + kind, block, at)[0]
+    return number
+
+
+def chunk_events(chunk: bytes, where: str) -> tuple[int, int] | None:
+    """The numbers of the first and the last event in one chunk of an .evtx file. None if it holds no event yet."""
+    if chunk[:8] != b"ElfChnk\x00" or zlib.crc32(chunk[:120] + chunk[128:512]) != number_at(chunk, 124, "I"):
+        raise DataLoadError(f"{where} is damaged: its header does not fit its checksum. {EVTX_ADVICE}")
+    end = number_at(chunk, 48, "I")  # where the records of this chunk end
+    if end <= 512:
+        return None
+    if zlib.crc32(chunk[512:end]) != number_at(chunk, 52, "I"):
+        raise DataLoadError(f"{where} is damaged: its records do not fit their checksum. {EVTX_ADVICE}")
+    return number_at(chunk, 8, "Q"), number_at(chunk, 16, "Q")
+
+
+def evtx_promise(p: Path) -> int:
+    """How many events an .evtx file holds, by its own account.
+
+    Every chunk has to fit its checksums, and the numbers of the events have to run on from chunk to chunk without a
+    gap. The header of the file also says how many chunks are in use, but Windows only updates it now and then. In a
+    log that was copied while Windows had it open there are often more, so every chunk in the file counts."""
+    with p.open("rb") as f:
+        head = f.read(EVTX_HEADER)
+        if head[:8] != b"ElfFile\x00":
+            raise DataLoadError(f"{p} is not an EVTX file: it does not begin with ElfFile")
+        size = f.seek(0, 2)  # 2 means: counted from the end. The result is the size of the file
+        in_use = number_at(head, 42, "H") if len(head) == EVTX_HEADER else 0
+        if (size - EVTX_HEADER) % EVTX_CHUNK or size < EVTX_HEADER + in_use * EVTX_CHUNK:
+            raise DataLoadError(f"{p} is cut off: {size} bytes is not a header and the whole chunks that it names")
+        if zlib.crc32(head[:120]) != number_at(head, 124, "I"):
+            raise DataLoadError(f"{p} is damaged: the header of the file does not fit its checksum")
+        f.seek(EVTX_HEADER)
+        spans = []  # the (first, last) of every chunk that holds events
+        for number in range(1, (size - EVTX_HEADER) // EVTX_CHUNK + 1):
+            chunk = f.read(EVTX_CHUNK)
+            if number > in_use and not any(chunk):
+                continue  # room that Windows has set aside and not used yet
+            span = chunk_events(chunk, f"{p}, chunk {number},")
+            if span:
+                spans.append(span)
+    if not spans:
+        return 0
+    spans.sort()  # a log that is full starts again at its first chunk, so the oldest events can stand anywhere
+    begin = 1 if number_at(head, 8, "Q") == 0 else spans[0][0]  # 0: no chunk was overwritten, so nothing may be missing
+    due = begin
+    for first, last in spans:
+        if first != due:
+            missing = f"event number {due} is due, and the next one there is {first}"
+            raise DataLoadError(f"{p} is not whole: {missing}. {EVTX_ADVICE}")
+        due = last + 1
+    return due - begin
+
+
+def read_evtx(p: Path, limits: Limits) -> Iterator[dict[str, Any]]:
+    """A log as Windows saves it. A library reads the format. This function checks that nothing was lost or changed."""
+    try:
+        promised = evtx_promise(p)
+        records = PyEvtxParser(str(p)).records_json()
+    except FileNotFoundError as e:
+        raise DataLoadError(f"log not found: {p}") from e
+    except (OSError, RuntimeError) as e:  # what the library raises for a file that it cannot read
+        raise DataLoadError(f"log cannot be read as an EVTX file: {p} ({e})") from e
+    seen = 0
+    while True:
+        try:
+            record = next(records, None)
+            if record is None:
+                break  # the end of the file, as far as the library can tell
+            event = load_json(record["data"])["Event"]
+        except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+            raise DataLoadError(f"{p}: the record after record {seen} cannot be read: {e}") from e
+        seen += 1
+        yield from_windows(event)
+    if seen != promised:  # the library passes over what it cannot read, and says nothing
+        raise DataLoadError(f"{p} cannot be read in full: it holds {promised} events, and {seen} could be read")
+
+
 Reader = Callable[[Path, Limits], Iterator[dict[str, Any]]]
-READERS: dict[str, Reader] = {".jsonl": read_jsonl}
+READERS: dict[str, Reader] = {".jsonl": read_jsonl, ".evtx": read_evtx}
 
 
 def read_events(path: str | Path, limits: Limits = Limits()) -> Iterator[dict[str, Any]]:

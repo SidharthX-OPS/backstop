@@ -6,20 +6,22 @@ from typing import Any
 from sigma.rule import SigmaRule
 
 from backstop.errors import DataLoadError
+from backstop.logsource import belongs
 from backstop.matcher import evaluate, normalize, parse_condition, validate_condition
 
 
 def answers(rule: SigmaRule, events: Iterable[dict[str, Any]]) -> Iterator[bool]:
-    """Does the event satisfy the rule? One answer for each event."""
+    """Does the event satisfy the rule? One answer for each event that the rule asks about."""
     selections, condition = normalize(rule)  # the rule is set up once, and a broken one is refused here...
     tree = parse_condition(condition)
     validate_condition(tree, selections)
     for event in events:  # ...before the first event is read
-        yield evaluate(tree, event, selections)
+        if belongs(rule.logsource, event):  # an event of another kind gets no answer, and is not counted
+            yield evaluate(tree, event, selections)
 
 
 def rule_fires(rule: SigmaRule, events: Iterable[dict[str, Any]]) -> bool:
-    """Does at least one event satisfy the rule? A log without any event gets no answer."""
+    """Does at least one event satisfy the rule? A log without an event for the rule gets no answer."""
     asked = False
     for matched in answers(rule, events):
         if matched:

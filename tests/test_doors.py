@@ -52,7 +52,7 @@ def test_load_json_reads_data():
     ("text", "message"),
     [
         ('{"Image": "whoami.exe", "Image": "calc.exe"}', "the key 'Image' is written twice"),
-        ('{"a": {"b": 1, "c": 2, "b": 3}}', "the key 'b' is written twice"),
+        ('{"a": {"c": 2, "b": 1, "b": 3}}', "the key 'b' is written twice"),
         ('{"n": ' + "9" * 5000 + "}", "4300"),
         ("[" * 100_000 + "]" * 100_000, "nested deeper than Python can follow"),
         ("{", "Expecting"),
