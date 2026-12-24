@@ -29,9 +29,9 @@ def test_shown_text_is_one_line_and_holds_no_order_of_the_old_kind(text):
 @given(st.text())
 def test_markdown_shows_a_text_letter_by_letter(text):
     code = as_code(text)
-    inside = re.fullmatch(r"<code>((?:[^\W_]|[ /-]|&#\d+;)*)</code>", code)
+    inside = re.fullmatch(r"<code>((?:[^\W_]|[ /-]|&#64;<wbr>|&#(?!64;)\d+;)*)</code>", code)
     assert inside, code
-    assert html.unescape(inside[1]) == shown(text)
+    assert html.unescape(inside[1].replace("<wbr>", "")) == shown(text)
 
 
 @given(st.lists(st.text(), min_size=1, max_size=3), st.text(min_size=1))
@@ -45,7 +45,7 @@ def test_github_reads_from_a_mark_what_was_put_into_it(texts, file):
 
 def test_every_character_that_gives_an_order_is_in_the_way():
     assert github.order(ORDER) and github.order(shown(ORDER)) is None
-    assert not set(re.sub(r"&#\d+;", "", as_code(ORDER)[6:-7])) & set("|`<>*_[]()@#:.!&%")
+    assert not set(re.sub(r"&#\d+;(<wbr>)?", "", as_code(ORDER)[6:-7])) & set("|`<>*_[]()@#:.!&%")
 
 
 # ---- the place of a mark -------------------------------------------------------------------------------------------

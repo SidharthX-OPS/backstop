@@ -68,9 +68,10 @@ def shown(text: str) -> str:
 
 def as_code(text: str) -> str:
     """Text for Markdown, to be read letter by letter. Letters and digits mean nothing there. Anything else does, in one
-    place or another, so it is written as its number."""
-    safe = (char if char.isalnum() or char in " -/" else f"&#{ord(char)};" for char in shown(text))
-    return f"<code>{''.join(safe)}</code>"
+    place or another, so it is written as its number. GitHub makes a link of a mail address even then, unless a tag
+    stands in it."""
+    safe = "".join(char if char.isalnum() or char in " -/" else f"&#{ord(char)};" for char in shown(text))
+    return f"<code>{safe.replace('&#64;', '&#64;<wbr>')}</code>"
 
 
 def in_order(text: str, name: bool = False) -> str:
