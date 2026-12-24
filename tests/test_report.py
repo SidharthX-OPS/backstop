@@ -36,10 +36,10 @@ def test_markdown_shows_a_text_letter_by_letter(text):
 
 @given(st.lists(st.text(), min_size=1, max_size=3), st.text(min_size=1))
 def test_github_reads_from_a_mark_what_was_put_into_it(texts, file):
-    line = mark("Backstop: 1 case", texts, f"file={in_order(file, name=True)},line=7,")
+    line = mark("a, line=1::b", texts, f"file={in_order(file, name=True)},line=7,")
     assert line.endswith("\n") and "\n" not in line[:-1] and "\r" not in line
     word, names, text = github.order(line[:-1])
-    assert (word, names) == ("error", {"file": file, "line": "7", "title": "Backstop: 1 case"})
+    assert (word, names) == ("error", {"file": file, "line": "7", "title": "a, line=1::b"})
     assert text == "\n".join(map(shown, texts))
 
 
@@ -99,6 +99,14 @@ def test_the_mark_is_at_the_line_that_changed(two, old, new, line):
 def test_a_change_in_the_detection_counts_more_than_a_new_date(two):
     assert two(RULE.replace("2026-12-01", "2026-12-24").replace("' add '", "'reg add'")) == 9
     assert two("id: 1\n" + RULE.replace("' add '", "'reg add'")) == 10  # and a new line above moves it
+
+
+def test_the_line_right_below_the_detection_belongs_to_it(two):
+    assert two(RULE.replace("2026-12-01", "2026-12-24").replace("    selection:\n", "    program:\n")) == 6
+
+
+def test_a_file_that_is_no_rule_is_marked_at_its_first_new_line(two):
+    assert two("version: 2\ncases:\n  - id: b\n", "version: 1\ncases:\n  - id: a\n") == 1
 
 
 def test_a_file_that_did_not_change_has_no_changed_line(two, tmp_path):
@@ -246,6 +254,11 @@ def test_a_case_that_is_gone_is_marked_where_it_was(corpus):
     assert (suite[2].get("classname"), suite[2].get("name"), suite[2][0].tag) == ("gone", "renamed", "failure")
 
 
+def test_a_case_that_is_gone_is_marked_at_the_top_if_nobody_knows_where_it_was(corpus, tmp_path):
+    save_outcomes(tmp_path / "outcomes.json", {"typed": "TP", "renamed": "FN", "quiet": "TN", "old": "TP"})
+    assert places(run("--against", "outcomes.json")[3]) == [("now/manifest.yml", 1, "old was TP")]
+
+
 def test_without_a_change_in_the_rule_the_mark_is_at_the_case(corpus):
     edit(corpus / "typed.jsonl", "whoami", "wentworth")  # another log, and the same rule
     [(file, line, _)] = places(run()[3])
@@ -315,17 +328,22 @@ def test_an_empty_name_does_not_switch_the_look_at_the_saved_outcomes_off(corpus
     assert "file of saved outcomes cannot be read" in capsys.readouterr().err
 
 
-def many(count, kind="unsaved"):
-    """A run in which something is wrong with many cases, each with a place of its own."""
+def many(count, kind="unsaved", outcomes="o.json"):
+    """A run in which something is wrong with many cases."""
     cases = {f"c{n}": Case(f"c{n}", Path("now/whoami.yml"), Path("now/typed.jsonl"), "fire", "-") for n in range(count)}
     check = Check([Finding(kind, case_id, "went wrong") for case_id in cases], "WRONG")
-    return Run(Path("now/manifest.yml"), Path("now"), Path("o.json"), cases, dict.fromkeys(cases, "FN"), {}, [check])
+    return Run(Path("now/manifest.yml"), Path("now"), Path(outcomes), cases, dict.fromkeys(cases, "FN"), {}, [check])
+
+
+def test_the_name_of_a_file_cannot_move_a_mark():
+    [(_, names, _)] = github.orders(marks(many(1, outcomes="a,line=9::b%2C.json")))
+    assert names == {"file": "a,line=9::b%2C.json", "line": "1", "title": "Backstop: 1 case went wrong"}
 
 
 def test_github_gets_no_more_marks_than_it_keeps_and_the_last_one_says_so(corpus):
     names = "".join(f"  - id: c{n}\n" for n in range(11))
     (corpus / "manifest.yml").write_text(names, encoding="utf-8")
-    assert len(github.orders(marks(many(10, "FN")))) == 10
+    assert [names["line"] for _, names, _ in github.orders(marks(many(10, "FN")))] == [str(n) for n in range(1, 11)]
     found = github.orders(marks(many(11, "FN")))
     assert len(found) == 10 and found[8][1]["line"] == "9"
     assert found[-1] == ("error", {"title": "Backstop"}, "and 2 more: see the summary")

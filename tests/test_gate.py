@@ -207,7 +207,11 @@ def test_a_corpus_without_saved_outcomes_is_2_and_says_how_to_save_them(reposito
 )
 def test_what_backstop_cannot_read_is_2_with_the_reason_in_the_pull_request(repository, spoil, reason):
     spoil(repository / "corpus")
-    assert reason in refused(gate(repository, merge(repository)))
+    answer = gate(repository, merge(repository))
+    assert reason in refused(answer)
+    lines = answer[1].splitlines()  # the error itself stands where GitHub takes no orders
+    word = lines[0].removeprefix("::stop-commands::")
+    assert lines[1].startswith("error: ") and reason in lines[1] and lines.index(f"::{word}::") > 1
 
 
 def test_outside_of_a_repository_it_is_2(tmp_path, repository):
@@ -232,8 +236,14 @@ def test_nothing_that_a_pull_request_brings_along_is_run(repository, tmp_path):
         (repository / name).chmod(0o755)
     code, _, orders, _ = gate(repository, sha)
     assert (code, orders) == (0, [])
-    if sys.platform != "win32" or sys.version_info >= (3, 12):  # an older Python looks for git.bat there on Windows
-        assert not ran.exists()
+    assert not ran.exists()
+
+
+def test_without_git_it_is_2(repository, tmp_path):
+    empty = os.pathsep.join(["", ".", str(tmp_path)])  # and the first two stand for the folder of the pull request
+    (repository / "git").write_text("#!/bin/sh\n", encoding="utf-8")
+    (repository / "git").chmod(0o755)
+    assert refused(gate(repository, merge(repository), PATH=empty)) == "git is not installed"
 
 
 def test_a_name_gives_github_no_orders(repository):

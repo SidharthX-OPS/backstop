@@ -10,7 +10,6 @@ nothing in there is ever run: no module, and no program.
 import io
 import os
 import secrets
-import shutil
 import subprocess
 import sys
 import tarfile
@@ -20,9 +19,6 @@ from pathlib import Path
 # With -I, Python takes modules from its own folders only. Here are two more: the code of the action, and the packages
 # that it installed. An empty name must not get in, because it would stand for the folder of the pull request
 sys.path[:0] = filter(None, [str(Path(__file__).resolve().parent.parent / "src"), os.environ.get("BACKSTOP_PACKAGES")])
-# Windows looks for a program in the current folder first, unless this is set
-os.environ["NODEFAULTCURRENTDIRECTORYINEXEPATH"] = "1"
-GIT = shutil.which("git") or "git"
 
 from backstop.cli import main as backstop  # noqa: E402
 from backstop.report import in_order, mark  # noqa: E402
@@ -32,9 +28,19 @@ class NoAnswer(Exception):
     """The question cannot be asked. The text says what has to change."""
 
 
+def program(name: str) -> str:
+    """The full path of a program, from the folders that PATH names. Windows would look in the current folder first."""
+    file = f"{name}.exe" if os.name == "nt" else name
+    folders = [Path(folder) for folder in os.environ["PATH"].split(os.pathsep)]
+    found = [str(folder / file) for folder in folders if folder.is_absolute() and (folder / file).is_file()]
+    if not found:
+        raise NoAnswer(f"{name} is not installed")
+    return found[0]
+
+
 def git(*words: str) -> bytes:
     """What git answers."""
-    done = subprocess.run([GIT, *words], capture_output=True, check=False)  # noqa: S603 - no word is from a stranger
+    done = subprocess.run([program("git"), *words], capture_output=True, check=False)  # noqa: S603 - see above
     if done.returncode != 0:
         raise NoAnswer(f"git {' '.join(words)}: {done.stderr.decode(errors='replace').strip()}")
     return done.stdout
@@ -85,7 +91,7 @@ def check(manifest: Path, junit: str, folder: Path) -> int:
     try:
         code = backstop(words)
     finally:
-        print(f"\n::{word}::", flush=True)
+        print(f"\n::{word}::")
     if marks.is_file():  # it is not there after a crash
         print(marks.read_text(encoding="utf-8"), end="")
     return code

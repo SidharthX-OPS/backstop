@@ -161,6 +161,13 @@ def test_one_step_back_never_makes_up_for_another(small, tmp_path, capsys, kinds
     assert [line.split(":")[0] for line in changes(capsys)] == [*kinds, "WORSE THAN SAVED"]
 
 
+def test_a_step_forward_never_makes_up_for_a_step_back(small, tmp_path, capsys):
+    before = tmp_path / "before.json"
+    save_outcomes(before, {"typed": "FN", "renamed": "TP", "quiet": "TN"})
+    assert corpus(small, "--against", before) == 1
+    assert changes(capsys)[-1] == "WORSE THAN SAVED: 1 worse, 0 relabelled, 0 gone, 1 better, 0 new"
+
+
 def test_better_and_new_are_no_step_back(small, tmp_path, capsys):
     before = tmp_path / "before.json"
     save_outcomes(before, {"typed": "FN", "renamed": "FN"})
