@@ -22,7 +22,7 @@ detection:
         - OriginalFileName: 'reg.exe'
     command:
         CommandLine|contains|all:
-            - ' add '
+            - 'reg add'
             - '\Control\MiniNt'
     condition: program and command
 falsepositives:
