@@ -1,9 +1,9 @@
 # Backstop build log
 
-**Next step:** the release. Only Sidharth can make the account on PyPI and pass the questions. `docs/RELEASE.md` says what to do on PyPI. The settings on GitHub are made. When he says "tag it", merge pull request 9, which switches everything to 0.1.0, and push the tag.
+**Next step:** push the tag `v0.1.0`, look at the run `release`, and approve it. `docs/RELEASE.md` has every step, and says how to begin the next version afterwards.
 
 ## Now
-All seven stages are built, reviewed and merged. Nothing is released: v0.1.0 is not tagged before Sidharth has passed the questions and says so.
+Everything in this repository says 0.1.0. PyPI has it as soon as the run `release` is approved.
 
 ## Log
 2026-10-11  Phase 1 done. Machine ready, self-check passed.
